@@ -98,3 +98,16 @@ test('数字可以整体关掉读音展开', () => {
   const plan = analyze('42', {language: 'en', readNumbers: false});
   assert.deepEqual(texts(plan), ['4', '2']);
 });
+
+test('超长号码展开不受函数参数数量限制', () => {
+  const text = '1'.repeat(150000);
+  for (const opts of [
+    {language: 'en'},
+    {language: 'zh', mode: 'pinyin'},
+  ]) {
+    const plan = analyze(text, {...opts, maxDuration: 0.1});
+    assert.equal(plan.truncated, true);
+    assert.ok(Number.isFinite(plan.duration));
+    assert.ok(plan.cues.length > 0 && plan.cues.length < 5);
+  }
+});

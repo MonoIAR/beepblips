@@ -143,3 +143,30 @@ test('非法输入会抛出能看懂的错', () => {
   assert.throws(() => render(analyze('hi'), {pitch: 'high'}), TypeError);
   assert.throws(() => speak('hi', {voice: 'nobody'}), /未知声线/);
 });
+
+test('自定义元音必须包含三个有限正数', () => {
+  for (const vowels of [
+    {a: [800]}, {a: [800, 1200, NaN]}, {a: [800, Infinity, 2600]},
+    {a: [800, 0, 2600]}, {a: [800, -1, 2600]}, {a: new Array(3)},
+    {a: null}, {a: 'bad'}, [], 'bad',
+  ]) {
+    assert.throws(() => defineVoice({vowels}), /vowels/);
+    assert.throws(() => speak('あ', {voice: {vowels}}), /vowels/);
+  }
+  const out = speak('あ', {voice: {vowels: {a: [700, 1300, 2500]}}});
+  assert.equal(stats(out.samples).bad, 0);
+  assert.ok(stats(out.samples).peak > 0);
+});
+
+test('关闭颤音后频率和起始时间不再影响波形', () => {
+  const plan = analyze('あいうえお。');
+  const a = render(plan, {voice: {vibrato: {rate: 0, depth: 0, onset: 0}}});
+  const b = render(plan, {voice: {vibrato: {rate: 8, depth: 0, onset: 0.2}}});
+  assert.deepEqual(a.samples, b.samples);
+});
+
+test('speak 会校验语调覆盖项的类型', () => {
+  for (const contours of ['bad', [], {question: NaN}]) {
+    assert.throws(() => speak('hello?', {contours}), /contours/);
+  }
+});

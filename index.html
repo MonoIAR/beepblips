@@ -1587,6 +1587,21 @@ function deepMerge(base, over) {
   return out;
 }
 
+/** 合并并校验语调；规划和声线共用同一套规则。 */
+function resolveContours(overrides, base = DEFAULT_CONTOURS, label = 'contours') {
+  if (overrides != null && (typeof overrides !== 'object' || Array.isArray(overrides))) {
+    throw new TypeError(`${label} 必须是语调参数对象`);
+  }
+  const c = {...base, ...(overrides ?? {})};
+  if (!Array.isArray(c.decline) || c.decline.length !== 2 || !isNum(c.decline[0]) || !isNum(c.decline[1])) {
+    throw new TypeError(`${label}.decline 必须是两个有限数字`);
+  }
+  for (const k of ['comma', 'question', 'exclaim', 'statement', 'ellipsis', 'accent', 'cjkAccent']) {
+    if (!isNum(c[k])) throw new TypeError(`${label}.${k} 必须是有限数字`);
+  }
+  return c;
+}
+
 /** 校验声线参数，给出能看懂的报错，而不是在 DSP 里悄悄变成 NaN。 */
 function validateVoice(v, label = 'voice') {
   const need = (key, lo, hi) => {
@@ -1612,12 +1627,17 @@ function validateVoice(v, label = 'voice') {
     if (!isNum(v.articulation?.[k]) || v.articulation[k] <= 0) throw new TypeError(`${label}.articulation.${k} 必须是正数`);
   }
   if (!isNum(v.articulation.consonant) || v.articulation.consonant < 0) throw new TypeError(`${label}.articulation.consonant 必须是非负数`);
-  const c = v.contours;
-  if (!c || !Array.isArray(c.decline) || c.decline.length !== 2 || !c.decline.every(isNum)) {
-    throw new TypeError(`${label}.contours.decline 必须是两个数字`);
-  }
-  for (const k of ['comma', 'question', 'exclaim', 'statement', 'ellipsis', 'accent', 'cjkAccent']) {
-    if (!isNum(c[k])) throw new TypeError(`${label}.contours.${k} 必须是数字`);
+  resolveContours(v.contours, {}, `${label}.contours`);
+  if (v.vowels != null) {
+    if (typeof v.vowels !== 'object' || Array.isArray(v.vowels)) {
+      throw new TypeError(`${label}.vowels 必须是元音到共振峰数组的映射`);
+    }
+    for (const [name, formants] of Object.entries(v.vowels)) {
+      if (!Array.isArray(formants) || formants.length !== 3
+        || ![0, 1, 2].every((i) => isNum(formants[i]) && formants[i] > 0)) {
+        throw new TypeError(`${label}.vowels.${name} 必须是三个有限正数（Hz）`);
+      }
+    }
   }
   return v;
 }
@@ -1690,25 +1710,24 @@ function normalize(text, noteMarks = false) {
 }
 
 /** 按句末标点切句，再按逗号分小句。小数点和词内连字符不会误切。 */
-function segment(text) {
-  const sentences = [];
+function* segment(text) {
   let start = 0;
   let i = 0;
 
   const flush = (end, mark) => {
     const body = text.slice(start, end).trim();
-    if (!body) return;
+    if (!body) return null;
     const clauses = splitClauses(body);
-    if (!clauses.length) return;
-    sentences.push({kind: classify(mark), end: mark, clauses});
+    return clauses.length ? {kind: classify(mark), end: mark, clauses} : null;
   };
 
   while (i < text.length) {
     const ch = text[i];
     if (ch === '\n') {
-      flush(i, '');
+      const sentence = flush(i, '');
       start = i + 1;
       i += 1;
+      if (sentence) yield sentence;
       continue;
     }
     if (!TERMINALS.includes(ch)) {
@@ -1721,12 +1740,13 @@ function segment(text) {
     }
     let j = i;
     while (j + 1 < text.length && TERMINALS.includes(text[j + 1])) j += 1;
-    flush(i, text.slice(i, j + 1));
+    const sentence = flush(i, text.slice(i, j + 1));
     start = j + 1;
     i = j + 1;
+    if (sentence) yield sentence;
   }
-  flush(text.length, '');
-  return sentences;
+  const sentence = flush(text.length, '');
+  if (sentence) yield sentence;
 }
 
 function splitClauses(body) {
@@ -2451,14 +2471,14 @@ function wordSyllables(word, sf) {
 
 function textSyllables(text, sf) {
   const out = [];
-  // 上一个出声的 token 产出的音节：音名标记钉在它的第一个音节上。
-  // 促音（っ）和长音（ー）自己不产生音节，所以标记会落到前面最近的那个有声字符上。
+  // 英文和数字的音名钉在第一个音节；假名钉在最近的有声音节。
+  // 促音（っ）和长音（ー）自己不产生有声音节。
   let last = null;
   for (const tok of tokenize(text)) {
     if (tok.type === 'note') {
       const notes = notesOf(tok.text, sf);
       if (!notes.length) continue;
-      if (last) last[0].notes = [...(last[0].notes ?? []), ...notes];
+      if (last) last.notes = [...(last.notes ?? []), ...notes];
       else sf.warnings.push(`音名标记「${tok.text}」前面没有可发声的字符`);
       continue;
     }
@@ -2467,8 +2487,8 @@ function textSyllables(text, sf) {
       // 数字先读成词，再递归切音节；每个词自己编号。
       // 注意别改写成 list = ...：那会把整串数字并成一个 wordId，字间停顿会跟着变。
       const words = textSyllables(spellNumber(tok.text, sf.language), sf);
-      if (words.length) last = words.filter((syl) => !syl.pause);
-      out.push(...words);
+      if (words.length) last = words.find((syl) => !syl.pause) ?? last;
+      for (const syl of words) out.push(syl);
       continue;
     }
     if (tok.type === 'word') list = wordSyllables(tok.text, sf);
@@ -2479,7 +2499,7 @@ function textSyllables(text, sf) {
     else if (speakable(tok.text)) list = [hashSyllable(tok.text, 'other')];
     if (!list.length) continue;
     const sounding = list.filter((syl) => !syl.pause);
-    if (sounding.length) last = sounding;
+    if (sounding.length) last = sounding[tok.type === 'kana' ? sounding.length - 1 : 0];
     const wordId = sf.word++;
     for (const syl of list) {
       syl.wordId = wordId;
@@ -2511,7 +2531,7 @@ function pinyinClause(text, sf) {
     } else {
       sf.warnings.push(`拼音无法解析「${tok}」，按普通文本处理`);
       // raw 里还带着音名，交给文本前端自己挂到音节上
-      out.push(...textSyllables(raw, sf));
+      for (const fallback of textSyllables(raw, sf)) out.push(fallback);
     }
   }
   return out;
@@ -2542,7 +2562,7 @@ function buildPlan(sentences, src, sf, opts) {
   const base = 1 / tempo;
   const pauseScale = clamp(opts.pauseScale ?? 1, 0.2, 3);
   const maxDuration = opts.maxDuration ?? 600;
-  const c = {...DEFAULT_CONTOURS, ...(opts.contours ?? {})};
+  const c = opts.contours;
   // 音名是按这个 register 换算成相对半音的；speak() 会填成声线自己的 register
   const register = isNum(opts.register) ? opts.register : VOICES.bibi.register;
   const events = [];
@@ -2551,9 +2571,9 @@ function buildPlan(sentences, src, sf, opts) {
   let t = 0.06;
   let truncated = false;
 
+  let si = 0;
   outer:
-  for (let si = 0; si < sentences.length; si += 1) {
-    const sentence = sentences[si];
+  for (const sentence of sentences) {
     const total = sentence.clauses.reduce((n, cl) => n + cl.syllables.length, 0);
     if (!total) continue;
     let done = 0;
@@ -2655,6 +2675,7 @@ function buildPlan(sentences, src, sf, opts) {
       }
       done += n;
     }
+    si += 1;
   }
 
   return {
@@ -2666,7 +2687,7 @@ function buildPlan(sentences, src, sf, opts) {
     ...(notesUsed ? {register} : {}),
     events,
     cues,
-    duration: t,
+    duration: events.length ? t : 0,
     truncated,
     warnings: [...new Set(sf.warnings)],
   };
@@ -2679,6 +2700,13 @@ function buildPlan(sentences, src, sf, opts) {
  *   readAcronyms / pauseScale / maxDuration / contours
  */
 function analyze(text, opts = {}) {
+  for (const key of ['tempo', 'pauseScale', 'maxDuration']) {
+    const value = opts[key];
+    if (value != null && (!isNum(value) || (key === 'maxDuration' && value < 0))) {
+      throw new TypeError(key + (key === 'maxDuration' ? ' 必须是非负有限数字' : ' 必须是有限数字'));
+    }
+  }
+  const contours = resolveContours(opts.contours);
   const noteMarks = opts.noteMarks ?? 'off';
   if (noteMarks !== 'off' && noteMarks !== 'auto') {
     throw new TypeError(`noteMarks 只能是 'off' 或 'auto'，收到 "${noteMarks}"`);
@@ -2700,30 +2728,17 @@ function analyze(text, opts = {}) {
     word: 0,
   };
 
-  const sentences = [];
-  for (const s of segment(src)) {
-    const clauses = s.clauses.map((cl) => ({mark: cl.mark, syllables: syllablesOf(cl.text, sf)}));
-    // 只有促音占位、没有真音节的小句不出声
-    if (clauses.some((cl) => cl.syllables.some((syl) => !syl.pause))) {
-      sentences.push({kind: s.kind, end: s.end, clauses});
+  // 按句展开：达到时长上限后不再分析后续句子；当前句保留完整韵律。
+  function* sentences() {
+    for (const s of segment(src)) {
+      const clauses = s.clauses.map((cl) => ({mark: cl.mark, syllables: syllablesOf(cl.text, sf)}));
+      // 只有促音占位、没有真音节的小句不出声
+      if (clauses.some((cl) => cl.syllables.some((syl) => !syl.pause))) {
+        yield {kind: s.kind, end: s.end, clauses};
+      }
     }
   }
-
-  if (!sentences.length) {
-    return {
-      version: 1,
-      text: src,
-      mode,
-      language,
-      tempo: clamp(opts.tempo ?? 7, 1, 30),
-      events: [],
-      cues: [],
-      duration: 0,
-      truncated: false,
-      warnings: [...new Set(sf.warnings)],
-    };
-  }
-  return buildPlan(sentences, src, sf, opts);
+  return buildPlan(sentences(), src, sf, {...opts, contours});
 }
 
 // ─────────────────────────── 7. DSP ───────────────────────────
@@ -2928,6 +2943,12 @@ function render(plan, opts = {}) {
   const ctrl = 8;
   const glide = 1 - Math.exp(-ctrl / (0.012 * sr));
   const target = [0, 0, 0];
+  const formantScale = voice.formantScale;
+  const nasalTarget = [280 * formantScale, 1100 * formantScale, 2400 * formantScale];
+  const liquidTarget = [360 * formantScale, 1000 * formantScale, 2500 * formantScale];
+  const vibratoRate = voice.vibrato.rate;
+  const vibratoDepth = voice.vibrato.depth;
+  const hasVibrato = vibratoRate > 0 && vibratoDepth > 0;
   const phraseStart = new Map();
   for (const ev of plan.events) {
     if (ev.kind === 'syl' && !phraseStart.has(ev.phraseId ?? 0)) phraseStart.set(ev.phraseId ?? 0, ev.t0);
@@ -2952,8 +2973,11 @@ function render(plan, opts = {}) {
       const x = i / sr;
       const p = Math.min(1, x / dur);
       const rel = sampleAnchors(ev.pitch, p);
-      const vibRamp = clamp((ev.t0 + x - pStart - voice.vibrato.onset) / 0.15, 0, 1);
-      const vib = Math.sin(TAU * voice.vibrato.rate * (ev.t0 + x)) * voice.vibrato.depth * vibRamp;
+      let vib = 0;
+      if (hasVibrato) {
+        const vibRamp = clamp((ev.t0 + x - pStart - voice.vibrato.onset) / 0.15, 0, 1);
+        vib = Math.sin(TAU * vibratoRate * (ev.t0 + x)) * vibratoDepth * vibRamp;
+      }
       const f = clamp(mtof(voice.register + transpose + rel + jitter) * (1 + vib), 20, sr * 0.45);
 
       let gate = 1;
@@ -2986,11 +3010,8 @@ function render(plan, opts = {}) {
 
       if (i % ctrl === 0) {
         vowelTargets(ev, p, vowels, target);
-        const scale = voice.formantScale;
-        const nasalTarget = [280 * scale, 1100 * scale, 2400 * scale];
-        const liquidTarget = [360 * scale, 1000 * scale, 2500 * scale];
         for (let k = 0; k < 3; k += 1) {
-          const want = nasal ? nasalTarget[k] : liquid ? liquidTarget[k] : target[k] * scale;
+          const want = nasal ? nasalTarget[k] : liquid ? liquidTarget[k] : target[k] * formantScale;
           fcState[k] += (clamp(want, 20, sr * 0.45) - fcState[k]) * glide;
           bands[k].set(fcState[k], qs[k]);
         }
@@ -3035,7 +3056,7 @@ function speak(text, opts = {}) {
     // 音名按这条声线的音域换算：C4 在 bibi、warm 上都发 261.6 Hz
     register: opts.register ?? voice.register,
     tempo: opts.tempo ?? voice.tempo,
-    contours: {...voice.contours, ...(opts.contours ?? {})},
+    contours: resolveContours(opts.contours, voice.contours),
   });
   const out = render(plan, {...opts, voice});
   return {...out, plan};

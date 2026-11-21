@@ -112,3 +112,40 @@ test('maxDuration 会截断并在计划里标记', () => {
 test('未知 mode 直接报错', () => {
   assert.throws(() => analyze('hi', {mode: 'sing'}), TypeError);
 });
+
+test('规划数值选项拒绝非法值并保留有限值的钳位行为', () => {
+  for (const key of ['tempo', 'pauseScale', 'maxDuration']) {
+    for (const value of [NaN, Infinity, -Infinity, '7', {}]) {
+      for (const text of ['hello', '']) {
+        assert.throws(() => analyze(text, {[key]: value}),
+          (err) => err instanceof TypeError && err.message.includes(key));
+      }
+    }
+  }
+  assert.throws(() => analyze('hello', {maxDuration: -1}), /maxDuration/);
+  assert.equal(analyze('hello', {tempo: 100}).tempo, 30);
+  assert.equal(analyze('hello', {tempo: -1}).tempo, 1);
+  assert.equal(analyze('hello', {maxDuration: 0}).truncated, true);
+  assert.equal(analyze('hello', {pauseScale: 100}).duration,
+    analyze('hello', {pauseScale: 3}).duration);
+});
+
+test('规划语调覆盖项在产生 NaN 音高前报错', () => {
+  for (const contours of [
+    {decline: [NaN, 0]}, {decline: [0]}, {decline: [0, Infinity]},
+    {decline: new Array(2)}, {question: NaN}, {comma: '1'}, [], 'bad',
+  ]) {
+    assert.throws(() => analyze('hello?', {contours}), /contours/);
+  }
+  assert.ok(syllables(analyze('hello?', {contours: {question: 7}}))
+    .every((ev) => ev.pitch.every(Number.isFinite)));
+});
+
+test('时长截断后不再展开后续句子', () => {
+  const text = 'ni3. notpinyin.';
+  const short = analyze(text, {mode: 'pinyin', maxDuration: 0.1});
+  assert.equal(short.truncated, true);
+  assert.deepEqual(short.cues.map((cue) => cue.text), ['ni3']);
+  assert.deepEqual(short.warnings, []);
+  assert.equal(analyze(text, {mode: 'pinyin'}).warnings.length, 1);
+});

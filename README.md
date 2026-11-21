@@ -128,7 +128,7 @@ That is the whole integration: `speak()` hands you a mono `Float32Array`; `toWav
 | Option | Default | Accepted | Stage |
 | --- | --- | --- | --- |
 | `voice` | `'bibi'` | preset name or a voice object | analyze¹, render |
-| `tempo` | voice's `tempo` (7) | syllables per second, clamped 1–30 | analyze |
+| `tempo` | voice's `tempo` (7) | finite number of syllables per second, clamped 1–30 | analyze |
 | `pitch` | `0` | transpose in semitones, any finite number | render |
 | `mode` | `'auto'` | `'auto'`, `'text'`, `'pinyin'` | analyze |
 | `noteMarks` | `'off'` | `'off'`, `'auto'` — read `[C4]` note names in the text | analyze |
@@ -136,8 +136,8 @@ That is the whole integration: `speak()` hands you a mono `Float32Array`; `toWav
 | `language` | `'auto'` | `'auto'`, `'zh'`, `'en'`, `'ja'` — affects number reading only | analyze |
 | `readNumbers` | `true` | boolean: words for numbers, or one blip per digit | analyze |
 | `readAcronyms` | `true` | boolean: read all-caps 2–5 letter words as letter names | analyze |
-| `pauseScale` | `1` | multiplier for punctuation pauses, clamped 0.2–3 | analyze |
-| `maxDuration` | `600` | seconds; truncates at an event boundary | analyze |
+| `pauseScale` | `1` | finite multiplier for punctuation pauses, clamped 0.2–3 | analyze |
+| `maxDuration` | `600` | finite, non-negative seconds; truncates at an event boundary | analyze |
 | `contours` | voice's contours | partial override of the intonation constants | analyze |
 | `reverb` | voice's `reverb` (0) | wet mix 0–1 | render |
 | `sampleRate` | `44100` | 4000–384000 Hz | render |
@@ -259,6 +259,8 @@ The 32-bit FNV-1a hash the engine uses to give every character a stable sound. H
 | `mode` other than `text` / `pinyin` | `TypeError` |
 | `noteMarks` other than `off` / `auto` | `TypeError` |
 | `register` outside 0–127 | `TypeError` |
+| `tempo` / `pauseScale` not finite numbers, or `maxDuration` not finite and non-negative | `TypeError` naming the field |
+| Invalid `contours` values or shape | `TypeError` naming the field |
 | `pitch` not a finite number | `TypeError` |
 | `sampleRate` outside 4000–384000 | `TypeError` |
 | `toWav` with `sampleRate <= 0` | `TypeError` |
@@ -384,7 +386,7 @@ const mine = defineVoice({
 | `source` | `'saw'` or `'pulse'` | Oscillator shape |
 | `pulseWidth` | 0.05–0.95 | Width for the pulse source |
 | `articulation` | `{consonant ≥ 0, attack > 0, release > 0}` | Consonant strength and envelope times |
-| `vowels` | key → `[f1, f2, f3]` Hz | Optional; merged over the built-in `VOWELS` table |
+| `vowels` | key → three finite, positive frequencies `[f1, f2, f3]` Hz | Optional; merged over the built-in `VOWELS` table |
 | `drive` / `gain` | 0.1–10 / 0.01–4 | Soft-clipping drive and output gain |
 | `reverb` | 0–1 | Default wet mix (the `reverb` option wins) |
 | `contours` | partial object | `decline`, `comma`, `question`, `exclaim`, `statement`, `ellipsis`, `accent`, `cjkAccent` |
@@ -456,7 +458,7 @@ speak('ni3[C4] hao3[D4]', {noteMarks: 'auto'});   // pinyin takes marks at the e
 
 - `C4` is MIDI 60, and it is absolute: whichever voice you render with, that syllable sits at 261.6 Hz. The plan records it twice — `pitch` relative to the planning register, `notes` as absolute MIDI — so `render()` needs no special case, and cues gain a `note` label next to `midi`.
 - A pinned syllable ignores the tone contour, the declination, and the punctuation contour. You asked for C4, you get C4. Loudness and timing still follow the punctuation (`!` is louder, not higher).
-- The mark binds to the nearest audible character before it. `きゃ[C4]` is one syllable, `コー[C4]` pins the whole two-mora コ, and `がっ[C4]こう` lands on が because っ has no sound of its own. For a Latin word or a number the note goes to its first syllable: `hello[C4]`, `12[C4]`.
+- The mark binds to the nearest audible character before it: `あい[C4]` pins い. `きゃ[C4]` is one syllable, `コー[C4]` pins the whole two-mora コ, and `がっ[C4]こう` lands on が because っ has no sound of its own. For a Latin word or a number the note goes to its first syllable: `hello[C4]`, `12[C4]`.
 - Write several marks in a row for a glide inside one syllable: `あ[C4][E4]` starts on C4 and arrives at E4.
 - Sharps and flats both work (`F#3`, `Bb5`), as do lowercase names and full-width brackets (`あ［c4］`).
 - `off` is the default, so `[C4]` in ordinary text keeps its old meaning: the brackets are dropped as decoration and `C4` is read out. With `auto`, a bracket that is not a note name is ignored as a mark and reported in `warnings`.
@@ -534,6 +536,7 @@ Coverage: normalization and segmentation, Latin syllabification, number reading 
 - Latin syllabification is heuristic — fine for common words, wrong for rare ones.
 - Output is mono 16-bit WAV; there is no real-time scheduling and no streaming. Everything renders synchronously — roughly 150× real time on a laptop, but blocking for long texts.
 - The buffer is allocated up front: ten minutes at 44.1 kHz is about 106 MB of `Float32Array`, and `maxDuration` defaults to 600 seconds.
+- Sentences after the duration cutoff are not expanded. The current sentence is analyzed in full to preserve its prosody; warnings cover analyzed sentences only.
 - Pinyin mode expects space-separated syllables. Hanzi mixed into a pinyin string is not an error, but each such character falls back to a hashed vowel and adds a warning.
 - Kana mode is a front end, not a Japanese reader: kanji inside kana text keep a hashed vowel, は / へ are read as written when they are particles, there is no pitch-accent dictionary, and halfwidth katakana (ﾊﾝｶｸ) falls back to one hashed blip per character.
 - Note marks pin pitch only. There is no syntax for note length, velocity, or per-syllable timbre, and a pinned note is still subject to the voice's vibrato and micro-jitter.

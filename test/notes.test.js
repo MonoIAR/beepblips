@@ -158,3 +158,18 @@ test('非法选项抛 TypeError', () => {
   assert.throws(() => analyze('hi', {register: 200}), TypeError);
   assert.throws(() => analyze('hi', {register: 'high'}), TypeError);
 });
+
+test('连续假名后的音名钉在最后一个有声音节上', () => {
+  for (const [text, expected] of [
+    ['あい[C4][E4]', 'い'],
+    ['あいっ[C4][E4]', 'い'],
+    ['アイー[C4][E4]', 'イ'],
+    ['あきゃ[C4][E4]', 'きゃ'],
+  ]) {
+    const cues = analyze(text, ON).cues;
+    assert.equal(cues[0].note, undefined, text);
+    assert.equal(cues.at(-1).text, expected, text);
+    assert.equal(cues.at(-1).note, 'C4', text);
+    assert.deepEqual(noteOf(analyze(text, ON)).at(-1), [60, 64], text);
+  }
+});
