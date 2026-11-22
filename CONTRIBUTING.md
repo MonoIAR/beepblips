@@ -14,10 +14,13 @@ engine is one file — so the contribution loop is short.
 | Path | What lives there |
 | --- | --- |
 | `beepblips.js` | The library: text analysis, prosody, synthesis, WAV encoding. |
+| `browser.js` | Optional browser entry: AudioContext playback, queue, buffer cache. |
+| `beepblips.d.ts` / `browser.d.ts` | TypeScript declarations for both entries. |
 | `cli.mjs` | The `beepblips` command-line wrapper. |
 | `build.mjs` | Inlines `beepblips.js` into `index.html` between the marker comments. |
 | `index.html` | The demo page, and the file GitHub Pages serves. |
 | `test/*.test.js` | The `node --test` suite, one file per behaviour area. |
+| `CHANGELOG.md` | User-facing release notes; add an entry for every release. |
 
 ## The loop
 
@@ -35,7 +38,11 @@ engine is one file — so the contribution loop is short.
   copied next to someone's code, loaded from a `<script type="module">`, or run
   in a web worker. A new dependency would need a very good reason.
 - **The engine stays I/O-free.** No `window`, `document`, `fs`, `fetch`, timers
-  or `AudioContext` inside `beepblips.js`; the demo page and the CLI own that.
+  or `AudioContext` inside `beepblips.js`; the browser entry, demo page, and CLI
+  own that.
+- **The plan format is a public contract.** Anything that changes `Plan`,
+  `Cue`, or the option surface also needs a `beepblips.d.ts` update and a
+  `CHANGELOG.md` entry under "Unreleased".
 - **Determinism.** Same text, same options, same seed → same samples. Changing
   audio behaviour means updating or adding tests.
 - **House style.** Two-space indent, single quotes, semicolons, LF line endings
@@ -61,7 +68,7 @@ imperative subject. Keep a pull request to one topic.
 
 Releases are tag-driven and published from CI:
 
-1. Bump `version` in `package.json`.
+1. Bump `version` in `package.json` and add the notes to `CHANGELOG.md`.
 2. Commit, then tag: `git tag -a vX.Y.Z -m "beepblips X.Y.Z"`.
 3. Push the commit and the tag, then publish a GitHub release for it.
 4. Publishing the release triggers `.github/workflows/publish.yml`, which tests,

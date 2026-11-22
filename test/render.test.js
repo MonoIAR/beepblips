@@ -137,11 +137,14 @@ test('自定义声线的深度合并与校验', () => {
   assert.throws(() => defineVoice({register: 999}), TypeError);
 });
 
-test('非法输入会抛出能看懂的错', () => {
-  assert.throws(() => render({}, {}), TypeError);
-  assert.throws(() => render(analyze('hi'), {sampleRate: 100}), TypeError);
-  assert.throws(() => render(analyze('hi'), {pitch: 'high'}), TypeError);
-  assert.throws(() => speak('hi', {voice: 'nobody'}), /未知声线/);
+test('非法输入会抛出能看懂的错，并带稳定 code', () => {
+  assert.throws(() => render({}, {}), (err) => err instanceof TypeError && err.code === 'BEEP_PLAN');
+  assert.throws(() => render(analyze('hi'), {sampleRate: 100}),
+    (err) => err instanceof TypeError && err.code === 'BEEP_SAMPLE_RATE');
+  assert.throws(() => render(analyze('hi'), {pitch: 'high'}),
+    (err) => err instanceof TypeError && err.code === 'BEEP_PITCH');
+  assert.throws(() => speak('hi', {voice: 'nobody'}),
+    (err) => err instanceof TypeError && err.code === 'BEEP_VOICE' && /Unknown voice/.test(err.message));
 });
 
 test('自定义元音必须包含三个有限正数', () => {

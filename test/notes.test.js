@@ -130,7 +130,7 @@ test('标记前面没有字符时只报警告', () => {
   const plan = analyze('[C4]あ', ON);
   assert.equal(plan.cues.length, 1);
   assert.equal(plan.cues[0].note, undefined);
-  assert.ok(plan.warnings.some((w) => w.includes('前面没有可发声的字符')));
+  assert.ok(plan.warnings.some((w) => w.includes('no audible character')));
 });
 
 test('plan 只在用到音名时才带 register', () => {

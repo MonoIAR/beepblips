@@ -1,43 +1,54 @@
 #!/usr/bin/env node
-// beepblips 命令行：文本 → WAV。零依赖，只用 Node 内置模块。
+// beepblips 命令行：文本 → WAV / plan / cues，零依赖，只用 Node 内置模块。
 //
 //   beepblips "今天吃白饭？没饭了！" -o out.wav
-//   beepblips --mode pinyin "ni3 hao3" --voice warm --reverb 0.25
-//   beepblips "hi" --cues        # 打印音节时间轴
-//   beepblips "hi" --json        # 打印乐谱
+//   beepblips --mode pinyin "ni3 hao3" --voice warm --reverb 0.25 --cues
+//   beepblips --plan "hello" | jq .duration
+//   beepblips --batch lines.csv --out-dir audio/ --cues-csv cues.csv
+//   echo "hi" | beepblips -o - > hi.wav
 
-import {readFileSync, writeFileSync} from 'node:fs';
+import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {basename, extname, join} from 'node:path';
 import {parseArgs} from 'node:util';
-import {speak, toWav} from './beepblips.js';
+import {analyze, speak, toWav, VOICES} from './beepblips.js';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
-const USAGE = `beepblips ${pkg.version} —— 把一句话变成「哔哔啵啵」
+const USAGE = `beepblips ${pkg.version} — turn a sentence into beep bleeps
 
-用法：
-  beepblips [选项] "要说的文本"
+Usage:
+  beepblips [options] "text to speak"
+  beepblips --batch <file.csv|file.tsv|file.json> --out-dir <dir> [options]
+  echo "text" | beepblips [options]
 
-选项：
-  -o, --out <文件>    输出 WAV 路径（默认 beepblips.wav）
-      --voice <名字>  声线：bibi | warm | robot | squeak（默认 bibi）
-      --tempo <数字>  每秒几个音节（默认取声线设置，约 6–8）
-      --pitch <半音>  整体移调（默认 0）
-      --mode <模式>   auto | text | pinyin（默认 auto）
-      --note-marks <开关>  off | auto：是否读文本里的音名，如 あ[C4]い[D4]（默认 off）
-      --lang <语言>   auto | zh | en | ja（影响数字读法，默认 auto）
-      --rate <Hz>     采样率（默认 44100）
-      --seed <数字>   抖动/噪声种子（默认 0，同样的种子结果完全一致）
-      --reverb <0..1> 混响湿声（默认 0）
-      --cues          打印音节时间轴
-      --json          打印乐谱 JSON（仍然会渲染音频）
-  -h, --help          显示本帮助
-  -v, --version       显示版本
+Options:
+  -o, --out <file>       WAV output path (default beepblips.wav; "-" = stdout)
+      --voice <name>     Preset voice: ${Object.keys(VOICES).join(' | ')}
+      --tempo <n>        Syllables per second (1..30)
+      --pitch <semitones>  Transpose the whole voice
+      --mode <mode>      auto | text | pinyin
+      --note-marks <on>  off | auto: read note names such as あ[C4:2] (default off)
+      --lang <lang>      auto | zh | en | ja (number reading)
+      --rate <Hz>        Sample rate (default 44100)
+      --seed <n>         Breath/noise seed (deterministic)
+      --reverb <0..1>    Wet mix (default 0)
+      --normalize        Peak-normalize the output to --peak
+      --peak <0..1>      Target peak; implies --normalize (default 0.98)
+      --target <seconds> Fit the whole timeline to this duration
+      --max-duration <s> Hard limit for the text (default 600)
+      --granularity <g>  syllable | char (Latin words: per syllable or per letter)
+      --cues             Print the syllable timeline
+      --cues-csv <file>  Write the syllable timeline as CSV
+      --plan             Print the plan as JSON (no audio is rendered)
+      --json             Alias for --plan
+      --batch <file>     Render every row of a CSV/TSV/JSON file
+      --out-dir <dir>    Output directory for --batch (default beepblips-out)
+      --list-voices      Print the preset voices and exit
+  -h, --help             Show this help
+  -v, --version          Show the version
 
-例子：
-  beepblips "今天吃白饭？没饭了！" -o out.wav
-  beepblips --mode pinyin "ni3 hao3" -o hi.wav --cues
-  beepblips "こんにちは、きょうも はれですね" -o ja.wav --cues
-  beepblips "hello, world" --voice robot --reverb 0.2`;
+Exit codes: 0 ok, 1 bad arguments or empty text, 2 synthesis or write failure.
+`
 
 const OPTIONS = {
   out: {type: 'string', short: 'o', default: 'beepblips.wav'},
@@ -50,92 +61,361 @@ const OPTIONS = {
   rate: {type: 'string'},
   seed: {type: 'string'},
   reverb: {type: 'string'},
+  normalize: {type: 'boolean', default: false},
+  peak: {type: 'string', default: '0.98'},
+  target: {type: 'string'},
+  'max-duration': {type: 'string'},
+  granularity: {type: 'string'},
   cues: {type: 'boolean', default: false},
+  'cues-csv': {type: 'string'},
+  plan: {type: 'boolean', default: false},
   json: {type: 'boolean', default: false},
+  batch: {type: 'string'},
+  'out-dir': {type: 'string'},
+  'list-voices': {type: 'boolean', default: false},
   help: {type: 'boolean', short: 'h', default: false},
   version: {type: 'boolean', short: 'v', default: false},
 };
 
-function fail(message) {
-  console.error(message);
-  process.exit(1);
+function fail(message, code = 1) {
+  process.stderr.write(`${message}\n`);
+  process.exit(code);
+}
+
+function num(raw, name, fallback) {
+  if (raw === undefined) return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) fail(`--${name} needs a number, got "${raw}"`);
+  return n;
 }
 
 let parsed;
 try {
   parsed = parseArgs({args: process.argv.slice(2), allowPositionals: true, options: OPTIONS});
 } catch (err) {
-  console.error(`参数错误：${err.message}\n`);
+  console.error(`Argument error: ${err.message}\n`);
   console.error(USAGE);
   process.exit(1);
 }
 
 const {values, positionals} = parsed;
 if (values.help) {
-  console.log(USAGE);
+  process.stdout.write(USAGE);
   process.exit(0);
 }
 if (values.version) {
-  console.log(`${pkg.name} ${pkg.version}`);
+  process.stdout.write(`${pkg.name} ${pkg.version}\n`);
+  process.exit(0);
+}
+if (values['list-voices']) {
+  for (const [name, voice] of Object.entries(VOICES)) {
+    process.stdout.write(`${name.padEnd(8)} register ${String(voice.register).padEnd(3)} tempo ${voice.tempo}\n`);
+  }
   process.exit(0);
 }
 
+const planOnly = values.plan || values.json;
+if (planOnly && values.batch) fail('--plan/--json cannot be combined with --batch');
+
+// --peak alone is enough: passing a target without --normalize used to do nothing.
+const peakGiven = process.argv.slice(2).some((arg) => arg === '--peak' || arg.startsWith('--peak='));
+const outGiven = process.argv.slice(2).some((arg) => arg === '-o' || arg === '--out' || arg.startsWith('--out='));
+const normalize = values.normalize || peakGiven ? Number(values.peak) : false;
+if (normalize !== false && !(normalize > 0 && normalize <= 1)) fail(`--peak needs a number in (0, 1], got "${values.peak}"`);
+
+function baseOptions() {
+  return {
+    voice: values.voice,
+    tempo: num(values.tempo, 'tempo', undefined),
+    pitch: num(values.pitch, 'pitch', 0),
+    mode: values.mode ?? 'auto',
+    noteMarks: values['note-marks'] ?? 'off',
+    language: values.lang ?? 'auto',
+    sampleRate: num(values.rate, 'rate', 44100),
+    seed: num(values.seed, 'seed', 0),
+    reverb: num(values.reverb, 'reverb', 0),
+    normalize,
+    targetDuration: num(values.target, 'target', undefined),
+    maxDuration: num(values['max-duration'], 'max-duration', undefined),
+    ...(values.granularity ? {granularity: values.granularity} : {}),
+  };
+}
+
+/** 读取 stdin（不是 TTY 且没有位置参数时）。 */
+function readStdin() {
+  try {
+    return readFileSync(0, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+// —— CSV / TSV ——
+
+function parseDelimited(text, delimiter) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          quoted = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      quoted = true;
+    } else if (ch === delimiter) {
+      row.push(field);
+      field = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i += 1;
+      row.push(field);
+      field = '';
+      if (row.some((cell) => cell.trim() !== '')) rows.push(row);
+      row = [];
+    } else {
+      field += ch;
+    }
+  }
+  row.push(field);
+  if (row.some((cell) => cell.trim() !== '')) rows.push(row);
+  return rows;
+}
+
+function readBatch(file) {
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (err) {
+    fail(`--batch: cannot read ${file}: ${err.message}`);
+  }
+  const ext = extname(file).toLowerCase();
+  if (ext === '.json') {
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (err) {
+      fail(`--batch: ${file} is not valid JSON (${err.message})`);
+    }
+    if (!Array.isArray(data)) fail(`--batch: ${file} must contain a JSON array of objects`);
+    return data;
+  }
+  if (ext === '.jsonl' || ext === '.ndjson') {
+    return text.split(/\r?\n/).filter((line) => line.trim()).map((line, i) => {
+      try {
+        return JSON.parse(line);
+      } catch (err) {
+        return fail(`--batch: line ${i + 1} is not valid JSON (${err.message})`);
+      }
+    });
+  }
+  const rows = parseDelimited(text, ext === '.tsv' ? '\t' : ',');
+  if (!rows.length) fail(`--batch: ${file} is empty`);
+  const header = rows[0].map((cell) => cell.trim());
+  if (!header.includes('text')) fail(`--batch: ${file} needs a "text" column`);
+  return rows.slice(1).map((cells) => Object.fromEntries(header.map((key, i) => [key, (cells[i] ?? '').trim()])));
+}
+
+function pick(row, ...keys) {
+  for (const key of keys) {
+    if (row[key] !== undefined && row[key] !== '') return row[key];
+  }
+  return undefined;
+}
+
+function rowOptions(row, base) {
+  const raw = pick(row, 'tempo');
+  const pitch = pick(row, 'pitch');
+  const seed = pick(row, 'seed');
+  const reverb = pick(row, 'reverb');
+  const target = pick(row, 'target');
+  const maxDuration = pick(row, 'max_duration');
+  const normalizeCell = pick(row, 'normalize');
+  return {
+    ...base,
+    voice: pick(row, 'voice') ?? base.voice,
+    mode: pick(row, 'mode') ?? base.mode,
+    language: pick(row, 'lang') ?? base.language,
+    noteMarks: pick(row, 'note_marks') ?? base.noteMarks,
+    granularity: pick(row, 'granularity') ?? base.granularity,
+    tempo: raw !== undefined ? num(raw, 'tempo') : base.tempo,
+    pitch: pitch !== undefined ? num(pitch, 'pitch') : base.pitch,
+    seed: seed !== undefined ? num(seed, 'seed') : base.seed,
+    reverb: reverb !== undefined ? num(reverb, 'reverb') : base.reverb,
+    targetDuration: target !== undefined ? num(target, 'target') : base.targetDuration,
+    maxDuration: maxDuration !== undefined ? num(maxDuration, 'max-duration') : base.maxDuration,
+    normalize: rowNormalize(normalizeCell, base.normalize),
+  };
+}
+
+/** JSON 的布尔、CSV 的 true/false 和数字都认。 */
+function rowNormalize(value, fallback) {
+  if (value === undefined) return fallback;
+  const text = String(value).toLowerCase();
+  if (value === false || value === 0 || text === 'false' || text === '0') return false;
+  if (value === true || text === 'true') return 0.98;
+  return num(value, 'normalize');
+}
+
+// —— 输出 ——
+
+/** 同名输出自动追加 -2、-3……避免两行对话静默覆盖同一个 WAV。 */
+function uniqueName(file, used) {
+  const ext = extname(file);
+  const stem = file.slice(0, file.length - ext.length);
+  let candidate = file;
+  let n = 2;
+  while (used.has(candidate.toLowerCase())) {
+    candidate = `${stem}-${n}${ext}`;
+    n += 1;
+  }
+  used.add(candidate.toLowerCase());
+  return candidate;
+}
+
+const CUE_COLUMNS = ['line', 'index', 'text', 'start', 'end', 'vowel', 'pitch', 'midi', 'note', 'stress', 'tone', 'mouth_open', 'mouth_wide', 'src_start', 'src_end'];
+
+function cueRows(result, line = 1) {
+  const rows = [CUE_COLUMNS];
+  for (const cue of result.cues) {
+    rows.push([
+      line, cue.i + 1, cue.text, cue.t0.toFixed(4), cue.t1.toFixed(4), cue.vowel,
+      cue.pitch.toFixed(3), cue.midi === undefined ? '' : cue.midi.toFixed(2), cue.note ?? '',
+      cue.stress, cue.tone ?? '', cue.mouth.open.toFixed(3), cue.mouth.wide.toFixed(3),
+      cue.srcStart ?? '', cue.srcEnd ?? '',
+    ]);
+  }
+  return rows;
+}
+
+function csvEscape(value) {
+  const s = String(value ?? '');
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function toCsv(rows) {
+  return `${rows.map((row) => row.map(csvEscape).join(',')).join('\n')}\n`;
+}
+
+function printCueTable(result, stream = process.stdout) {
+  stream.write('   #  start-end    text     vowel    note   midi\n');
+  for (const cue of result.cues) {
+    stream.write(
+      `${String(cue.i + 1).padStart(4)}  ${cue.t0.toFixed(2)}-${cue.t1.toFixed(2)}`
+      + `  ${String(cue.text).padEnd(8)} ${String(cue.vowel).padEnd(8)}`
+      + ` ${String(cue.note ?? '-').padEnd(6)} ${cue.midi === undefined ? '-' : cue.midi.toFixed(1)}\n`,
+    );
+  }
+  stream.write('\n');
+}
+
+function summary(result, voice) {
+  const seconds = result.samples.length / result.sampleRate;
+  return `${seconds.toFixed(2)}s, ${result.cues.length} syllables, ${result.plan.text.length} chars, voice ${voice ?? 'bibi'}`;
+}
+
+function warnPlan(plan) {
+  for (const warning of plan.warnings) process.stderr.write(`warning: ${warning}\n`);
+  if (plan.truncated) process.stderr.write('warning: text exceeded maxDuration and was cut\n');
+}
+
+// —— 主流程 ——
+
+const base = baseOptions();
 const text = positionals.join(' ').trim();
-if (!text) fail(`没有要说的文本。\n\n${USAGE}`);
 
-const num = (raw, name, fallback) => {
-  if (raw === undefined) return fallback;
-  const n = Number(raw);
-  if (!Number.isFinite(n)) fail(`--${name} 需要一个数字，收到 "${raw}"`);
-  return n;
-};
+if (values.batch) {
+  if (outGiven) fail('--out cannot be used with --batch; use --out-dir');
+  const rows = readBatch(values.batch);
+  const outDir = values['out-dir'] ?? 'beepblips-out';
+  mkdirSync(outDir, {recursive: true});
+  const manifest = [];
+  const allCues = [];
+  const usedFiles = new Set();
+  rows.forEach((row, index) => {
+    const raw = pick(row, 'text');
+    if (!raw) {
+      process.stderr.write(`warning: row ${index + 1} has no text, skipped\n`);
+      return;
+    }
+    const opts = rowOptions(row, base);
+    let result;
+    try {
+      result = speak(raw, opts);
+    } catch (err) {
+      fail(`row ${index + 1}: ${err.message}`, 2);
+    }
+    const id = pick(row, 'id') ?? String(index + 1);
+    const safe = String(id).replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || `line-${index + 1}`;
+    // 只取文件名，避免 row.out 把文件写到 --out-dir 外面。
+    const requested = basename(String(pick(row, 'out') ?? `${safe}.wav`));
+    const outName = uniqueName(requested, usedFiles);
+    const path = join(outDir, outName);
+    try {
+      writeFileSync(path, toWav(result.samples, result.sampleRate));
+    } catch (err) {
+      fail(`row ${index + 1}: cannot write ${path}: ${err.message}`, 2);
+    }
+    manifest.push({
+      id, out: path, text: raw, voice: opts.voice ?? 'bibi',
+      duration: result.duration, sampleRate: result.sampleRate,
+      syllables: result.cues.length, truncated: result.plan.truncated,
+      warnings: result.plan.warnings,
+    });
+    allCues.push(...cueRows(result, index + 1).slice(1));
+    process.stderr.write(`[${index + 1}/${rows.length}] ${path} (${result.duration.toFixed(2)}s)\n`);
+    warnPlan(result.plan);
+  });
+  writeFileSync(join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  if (values['cues-csv']) writeFileSync(values['cues-csv'], toCsv([CUE_COLUMNS, ...allCues]));
+  process.stderr.write(`done: ${manifest.length} lines -> ${outDir}\n`);
+  process.exit(0);
+}
 
-const opts = {
-  voice: values.voice,
-  tempo: num(values.tempo, 'tempo', undefined),
-  pitch: num(values.pitch, 'pitch', 0),
-  mode: values.mode ?? 'auto',
-  noteMarks: values['note-marks'] ?? 'off',
-  language: values.lang ?? 'auto',
-  sampleRate: num(values.rate, 'rate', 44100),
-  seed: num(values.seed, 'seed', 0),
-  reverb: num(values.reverb, 'reverb', 0),
-};
+const source = text || (process.stdin.isTTY ? '' : readStdin()).trim();
+if (!source) fail(`No text to speak.\n\n${USAGE}`);
+
+if (planOnly) {
+  let plan;
+  try {
+    plan = analyze(source, base);
+  } catch (err) {
+    fail(`analysis failed: ${err.message}`, 2);
+  }
+  process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
+  if (values['cues-csv']) writeFileSync(values['cues-csv'], toCsv(cueRows({cues: plan.cues})));
+  process.exit(0);
+}
 
 let result;
 try {
-  result = speak(text, opts);
+  result = speak(source, base);
 } catch (err) {
-  console.error(`合成失败：${err.message}`);
-  process.exit(2);
+  fail(`synthesis failed: ${err.message}`, 2);
 }
 
-if (values.json) {
-  console.log(JSON.stringify(result.plan, null, 2));
-  process.exit(0);
-}
+if (values.cues) printCueTable(result, values.out === '-' ? process.stderr : process.stdout);
+if (values['cues-csv']) writeFileSync(values['cues-csv'], toCsv(cueRows(result)));
 
-if (values.cues) {
-  console.log('   #  起止(s)        文本      元音      音名    音高');
-  for (const cue of result.cues) {
-    console.log(`${String(cue.i + 1).padStart(4)}  ${cue.t0.toFixed(2)}–${cue.t1.toFixed(2)}`
-      + `  ${cue.text.padEnd(8)} ${cue.vowel.padEnd(8)} ${(cue.note ?? '—').padEnd(6)}`
-      + ` ${(cue.midi ?? 0).toFixed(1)}`);
+const bytes = toWav(result.samples, result.sampleRate);
+if (values.out === '-') {
+  process.stdout.write(bytes);
+} else {
+  try {
+    writeFileSync(values.out, bytes);
+  } catch (err) {
+    fail(`cannot write ${values.out}: ${err.message}`, 2);
   }
-  console.log('');
+  process.stderr.write(`${values.out}: ${summary(result, base.voice)}\n`);
 }
-
-try {
-  writeFileSync(values.out, toWav(result.samples, result.sampleRate));
-} catch (err) {
-  console.error(`写文件失败：${err.message}`);
-  process.exit(2);
-}
-
-const seconds = result.samples.length / result.sampleRate;
-console.log(`${values.out}：${seconds.toFixed(2)} 秒，${result.cues.length} 声，`
-  + `${result.plan.text.length} 字，声线 ${opts.voice ?? 'bibi'}`);
-if (result.plan.warnings.length) {
-  for (const warning of result.plan.warnings) console.warn(`提示：${warning}`);
-}
-if (result.plan.truncated) console.warn('提示：文本超过 maxDuration，已截断。');
+warnPlan(result.plan);

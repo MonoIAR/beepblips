@@ -1,6 +1,6 @@
 {
   "name": "@monoiar/beepblips",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Bleep synthesizer in one file.",
   "author": "MIAR STAFF",
   "homepage": "https://monoiar.github.io/beepblips/",
@@ -17,18 +17,31 @@
   "type": "module",
   "sideEffects": false,
   "main": "./beepblips.js",
+  "types": "./beepblips.d.ts",
   "exports": {
-    ".": "./beepblips.js"
+    ".": {
+      "types": "./beepblips.d.ts",
+      "default": "./beepblips.js"
+    },
+    "./browser": {
+      "types": "./browser.d.ts",
+      "default": "./browser.js"
+    },
+    "./package.json": "./package.json"
   },
   "bin": {
     "beepblips": "./cli.mjs"
   },
   "files": [
     "beepblips.js",
+    "beepblips.d.ts",
+    "browser.js",
+    "browser.d.ts",
     "cli.mjs",
     "index.html",
     "build.mjs",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
@@ -49,7 +62,7 @@
     "bleep",
     "wav",
     "audio",
-    "web-audio"
+    "game-development"
   ],
   "license": "MIT"
 }

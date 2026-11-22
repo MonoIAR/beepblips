@@ -141,3 +141,18 @@ test('演示页能按音名唱，cue 表里出现音名', () => {
   assert.match(nodes.get('cue-body').innerHTML, /E4/);
   assert.match(nodes.get('plan-json').textContent, /"register": 74/);
 });
+
+test('演示页从 URL 读取文本和声线（分享链接）', () => {
+  const previous = globalThis.location;
+  globalThis.location = {href: 'https://example.test/beepblips/?text=hello&voice=warm&tempo=9'};
+  try {
+    const nodes = runDemo('ignored by the query string');
+    assert.equal(nodes.get('text').value, 'hello');
+    assert.equal(nodes.get('voice').value, 'warm');
+    assert.equal(nodes.get('tempo').value, '9');
+    assert.match(nodes.get('stats').innerHTML, /lang <b>en<\/b>/);
+  } finally {
+    if (previous === undefined) delete globalThis.location;
+    else globalThis.location = previous;
+  }
+});

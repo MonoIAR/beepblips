@@ -934,7 +934,7 @@
       </div>
     </div>
 
-    <p class="fineprint">Manual pitch: turn <b>Note marks</b> on and write <code>あ[C4]い[D4]う[E4]</code> — one note per syllable, <code>あ[C4][E4]</code> glides inside one syllable.</p>
+    <p class="fineprint">Manual pitch: turn <b>Note marks</b> on and write <code>あ[C4]い[D4]う[E4]</code> — one note per syllable, <code>あ[C4][E4]</code> glides inside one syllable. Add length in beats with <code>あ[C4:2]</code>, and a velocity with <code>あ[C4:2:0.6]</code>.</p>
 
     <div class="controls">
       <div class="field">
@@ -945,6 +945,12 @@
             <option value="warm">warm: low</option>
             <option value="robot">robot: mechanical</option>
             <option value="squeak">squeak: high</option>
+            <option value="ghost">ghost: breathy</option>
+            <option value="giant">giant: huge</option>
+            <option value="radio">radio: narrow</option>
+            <option value="8bit">8bit: square</option>
+            <option value="cat">cat: tiny</option>
+            <option value="villain">villain: low drama</option>
           </select>
         </div>
       </div>
@@ -966,6 +972,16 @@
           <select id="note-marks">
             <option value="off">off / plain text</option>
             <option value="auto">auto / read あ[C4]</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="granularity">Blip density</label>
+        <div class="select-wrap">
+          <select id="granularity">
+            <option value="syllable">syllable / hel·lo</option>
+            <option value="char">char / h-e-l-l-o</option>
           </select>
         </div>
       </div>
@@ -998,6 +1014,8 @@
     <div class="actions">
       <button type="button" id="play" class="btn btn-primary">Blip! <span aria-hidden="true">→</span></button>
       <button type="button" id="save" class="btn">Download WAV</button>
+      <button type="button" id="copy-link" class="btn">Copy link</button>
+      <button type="button" id="copy-code" class="btn">Copy code</button>
       <span class="spacer"></span>
       <div class="examples" role="group" aria-labelledby="examples-label">
         <span class="examples-label" id="examples-label">Examples</span>
@@ -1101,6 +1119,18 @@
         <div class="field">
           <label for="max-duration">Max duration (s)</label>
           <input id="max-duration" type="number" inputmode="numeric" min="1" max="600" step="1" value="600">
+        </div>
+
+        <div class="field">
+          <label for="target-duration">Fit to duration (s)</label>
+          <input id="target-duration" type="number" inputmode="decimal" min="0" max="600" step="0.1" value="" placeholder="off">
+        </div>
+
+        <div class="settings-checks">
+          <div class="check">
+            <input class="check-input" id="normalize" type="checkbox">
+            <label class="check-label" for="normalize"><span class="box" aria-hidden="true"></span><span>Normalize peak</span></label>
+          </div>
         </div>
 
         <div class="settings-checks">
@@ -1382,7 +1412,7 @@
       <li><b>Punctuation conducts.</b> A question lifts the tail, an exclamation raises the clause, an ellipsis drops and stretches it, and a comma takes half a beat.</li>
       <li><b>Pinyin mode speaks Mandarin.</b> Type <code>ni3 hao3</code> or <code>hǎo</code>; initials, finals, and the four tones map to gestures, formants, and pitch contours.</li>
       <li><b>Kana is counted in mora.</b> っ holds one beat, ー lengthens the vowel before it, ん is a nasal hum, and きゃ is still one mora. Kanji mixed into kana text fall back to hashed vowels.</li>
-      <li><b>You can write the melody.</b> Turn note marks on and <code>あ[C4]い[D4]</code> pins each syllable to an absolute pitch, whatever the voice; <code>あ[C4][E4]</code> glides inside one syllable.</li>
+      <li><b>You can write the melody.</b> Turn note marks on and <code>あ[C4]い[D4]</code> pins each syllable to an absolute pitch, whatever the voice; <code>あ[C4][E4]</code> glides inside one syllable; <code>あ[C4:2:0.6]</code> also sets the length in beats and the velocity.</li>
       <li><b>Two-stage API.</b> <code>analyze()</code> produces a serializable score; <code>render()</code> turns it into samples. Keep the score and swap the voice.</li>
       <li><b>Deterministic.</b> The same text, options, and seed produce byte-identical WAV data. The page makes no network requests.</li>
     </ol>
@@ -1418,6 +1448,19 @@ const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 const lerp = (a, b, t) => a + (b - a) * t;
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
+
+/** 计划格式的版本号；手写的 plan 必须带同样的 version。 */
+const PLAN_VERSION = 1;
+
+/**
+ * 构造带稳定 code 的 TypeError。消息统一英文，调用方按 code 本地化，
+ * 不要解析消息文本。
+ */
+function error(code, message) {
+  const err = new TypeError(message);
+  err.code = code;
+  return err;
+}
 
 /** FNV-1a，32 位。同一个字永远得到同一个数。 */
 function hash(s) {
@@ -1563,6 +1606,108 @@ const VOICES = {
     reverb: 0,
     contours: {decline: [1.2, -1.8], comma: 1.5, question: 6, exclaim: 2, statement: -3, ellipsis: -5, accent: 1.8, cjkAccent: 1.3},
   },
+  // 气声很重、颤音慢，尾音拖得长
+  ghost: {
+    register: 55,
+    tempo: 5.2,
+    formantScale: 0.86,
+    tilt: 0.8,
+    breath: 0.32,
+    jitter: 0.5,
+    vibrato: {rate: 3.1, depth: 0.035, onset: 0.25},
+    source: 'saw',
+    pulseWidth: 0.3,
+    articulation: {consonant: 0.7, attack: 0.02, release: 0.12},
+    drive: 1.4,
+    gain: 0.55,
+    reverb: 0.35,
+    contours: {decline: [0.8, -2.8], comma: 0.6, question: 2.5, exclaim: 0.8, statement: -3.5, ellipsis: -6, accent: 1, cjkAccent: 0.5},
+  },
+  // 很低、很慢，像石头在说话
+  giant: {
+    register: 38,
+    tempo: 4.4,
+    formantScale: 0.72,
+    tilt: 0.7,
+    breath: 0.06,
+    jitter: 0.05,
+    vibrato: {rate: 4.2, depth: 0.02, onset: 0.12},
+    source: 'saw',
+    pulseWidth: 0.3,
+    articulation: {consonant: 1.2, attack: 0.01, release: 0.05},
+    drive: 2.4,
+    gain: 0.62,
+    reverb: 0.1,
+    contours: {decline: [0.5, -2.5], comma: 0.7, question: 3, exclaim: 1.2, statement: -3.5, ellipsis: -5, accent: 1.4, cjkAccent: 0.9},
+  },
+  // 窄带、硬削波，像对讲机
+  radio: {
+    register: 60,
+    tempo: 7.8,
+    formantScale: 0.92,
+    tilt: 0.15,
+    breath: 0.02,
+    jitter: 0,
+    vibrato: {rate: 0, depth: 0, onset: 0},
+    source: 'pulse',
+    pulseWidth: 0.5,
+    articulation: {consonant: 1.3, attack: 0.002, release: 0.015},
+    drive: 6,
+    gain: 0.35,
+    reverb: 0.05,
+    contours: {decline: [0.3, -0.8], comma: 0.3, question: 2, exclaim: 0.6, statement: -1.5, ellipsis: -2.5, accent: 0.6, cjkAccent: 0.3},
+  },
+  // 纯方波、没有颤音和抖动，红白机味
+  '8bit': {
+    register: 72,
+    tempo: 9,
+    formantScale: 1.1,
+    tilt: 0.08,
+    breath: 0,
+    jitter: 0,
+    vibrato: {rate: 0, depth: 0, onset: 0},
+    source: 'pulse',
+    pulseWidth: 0.5,
+    articulation: {consonant: 1.4, attack: 0.002, release: 0.012},
+    drive: 3,
+    gain: 0.38,
+    reverb: 0,
+    contours: {decline: [0.2, -0.9], comma: 0.5, question: 3.5, exclaim: 1, statement: -1.8, ellipsis: -3, accent: 1, cjkAccent: 0.5},
+  },
+  // 很高、很快、颤得厉害
+  cat: {
+    register: 90,
+    tempo: 10.5,
+    formantScale: 1.42,
+    tilt: 0.3,
+    breath: 0.06,
+    jitter: 0.2,
+    vibrato: {rate: 7.5, depth: 0.02, onset: 0.04},
+    source: 'saw',
+    pulseWidth: 0.3,
+    articulation: {consonant: 1.05, attack: 0.004, release: 0.018},
+    drive: 1.8,
+    gain: 0.34,
+    reverb: 0,
+    contours: {decline: [1.4, -1.2], comma: 1.8, question: 7, exclaim: 2.2, statement: -2.2, ellipsis: -4, accent: 2, cjkAccent: 1.5},
+  },
+  // 低、慢、带一点混响，反派独白
+  villain: {
+    register: 46,
+    tempo: 5.6,
+    formantScale: 0.8,
+    tilt: 0.55,
+    breath: 0.12,
+    jitter: 0.18,
+    vibrato: {rate: 4, depth: 0.025, onset: 0.2},
+    source: 'saw',
+    pulseWidth: 0.3,
+    articulation: {consonant: 1.1, attack: 0.008, release: 0.06},
+    drive: 3.2,
+    gain: 0.5,
+    reverb: 0.15,
+    contours: {decline: [0.9, -3], comma: 1, question: 4.5, exclaim: 1.8, statement: -3.5, ellipsis: -6, accent: 1.6, cjkAccent: 1},
+  },
 };
 
 const VOICE_KEYS = Object.freeze(Object.keys(VOICES));
@@ -1590,14 +1735,14 @@ function deepMerge(base, over) {
 /** 合并并校验语调；规划和声线共用同一套规则。 */
 function resolveContours(overrides, base = DEFAULT_CONTOURS, label = 'contours') {
   if (overrides != null && (typeof overrides !== 'object' || Array.isArray(overrides))) {
-    throw new TypeError(`${label} 必须是语调参数对象`);
+    throw error('BEEP_CONTOURS', `${label} must be an object of intonation numbers`);
   }
   const c = {...base, ...(overrides ?? {})};
   if (!Array.isArray(c.decline) || c.decline.length !== 2 || !isNum(c.decline[0]) || !isNum(c.decline[1])) {
-    throw new TypeError(`${label}.decline 必须是两个有限数字`);
+    throw error('BEEP_CONTOURS', `${label}.decline must be two finite numbers`);
   }
   for (const k of ['comma', 'question', 'exclaim', 'statement', 'ellipsis', 'accent', 'cjkAccent']) {
-    if (!isNum(c[k])) throw new TypeError(`${label}.${k} 必须是有限数字`);
+    if (!isNum(c[k])) throw error('BEEP_CONTOURS', `${label}.${k} must be a finite number`);
   }
   return c;
 }
@@ -1606,7 +1751,7 @@ function resolveContours(overrides, base = DEFAULT_CONTOURS, label = 'contours')
 function validateVoice(v, label = 'voice') {
   const need = (key, lo, hi) => {
     if (!isNum(v[key]) || v[key] < lo || v[key] > hi) {
-      throw new TypeError(`${label}.${key} 必须是 ${lo}..${hi} 之间的数字，收到 ${String(v[key])}`);
+      throw error('BEEP_VOICE', `${label}.${key} must be a number between ${lo} and ${hi} (got ${String(v[key])})`);
     }
   };
   need('register', 12, 120);
@@ -1618,24 +1763,24 @@ function validateVoice(v, label = 'voice') {
   need('drive', 0.1, 10);
   need('gain', 0.01, 4);
   need('pulseWidth', 0.05, 0.95);
-  if (v.source !== 'saw' && v.source !== 'pulse') throw new TypeError(`${label}.source 只能是 'saw' 或 'pulse'`);
+  if (v.source !== 'saw' && v.source !== 'pulse') throw error('BEEP_VOICE', `${label}.source must be 'saw' or 'pulse'`);
   for (const k of ['rate', 'depth', 'onset']) {
-    if (!isNum(v.vibrato?.[k]) || v.vibrato[k] < 0) throw new TypeError(`${label}.vibrato.${k} 必须是非负数`);
+    if (!isNum(v.vibrato?.[k]) || v.vibrato[k] < 0) throw error('BEEP_VOICE', `${label}.vibrato.${k} must be a non-negative number`);
   }
-  if (v.vibrato.depth > 0.3) throw new TypeError(`${label}.vibrato.depth 太大（上限 0.3）`);
+  if (v.vibrato.depth > 0.3) throw error('BEEP_VOICE', `${label}.vibrato.depth is too large (max 0.3)`);
   for (const k of ['attack', 'release']) {
-    if (!isNum(v.articulation?.[k]) || v.articulation[k] <= 0) throw new TypeError(`${label}.articulation.${k} 必须是正数`);
+    if (!isNum(v.articulation?.[k]) || v.articulation[k] <= 0) throw error('BEEP_VOICE', `${label}.articulation.${k} must be positive`);
   }
-  if (!isNum(v.articulation.consonant) || v.articulation.consonant < 0) throw new TypeError(`${label}.articulation.consonant 必须是非负数`);
+  if (!isNum(v.articulation.consonant) || v.articulation.consonant < 0) throw error('BEEP_VOICE', `${label}.articulation.consonant must be non-negative`);
   resolveContours(v.contours, {}, `${label}.contours`);
   if (v.vowels != null) {
     if (typeof v.vowels !== 'object' || Array.isArray(v.vowels)) {
-      throw new TypeError(`${label}.vowels 必须是元音到共振峰数组的映射`);
+      throw error('BEEP_VOICE', `${label}.vowels must map vowel names to formant arrays`);
     }
     for (const [name, formants] of Object.entries(v.vowels)) {
       if (!Array.isArray(formants) || formants.length !== 3
         || ![0, 1, 2].every((i) => isNum(formants[i]) && formants[i] > 0)) {
-        throw new TypeError(`${label}.vowels.${name} 必须是三个有限正数（Hz）`);
+        throw error('BEEP_VOICE', `${label}.vowels.${name} must be three finite positive numbers (Hz)`);
       }
     }
   }
@@ -1649,7 +1794,7 @@ function validateVoice(v, label = 'voice') {
  */
 function defineVoice(overrides, base = 'bibi') {
   const seed = typeof base === 'string' ? VOICES[base] : base;
-  if (!seed) throw new TypeError(`未知声线 "${base}"，可选：${VOICE_KEYS.join(', ')}`);
+  if (!seed) throw error('BEEP_VOICE', `Unknown voice "${base}". Available: ${VOICE_KEYS.join(', ')}`);
   const voice = deepMerge(seed, overrides ?? {});
   return validateVoice(voice);
 }
@@ -1659,11 +1804,11 @@ function resolveVoice(voice) {
   if (voice == null) return VOICES.bibi;
   if (typeof voice === 'string') {
     const v = VOICES[voice];
-    if (!v) throw new TypeError(`未知声线 "${voice}"，可选：${VOICE_KEYS.join(', ')}`);
+    if (!v) throw error('BEEP_VOICE', `Unknown voice "${voice}". Available: ${VOICE_KEYS.join(', ')}`);
     return v;
   }
   if (typeof voice === 'object') return validateVoice(deepMerge(VOICES.bibi, voice));
-  throw new TypeError('voice 需要是声线名、声线对象或省略');
+  throw error('BEEP_VOICE', 'voice must be a preset name, a voice object, or omitted');
 }
 
 /** 元音 → 口型开合度，给动画对口型用。 */
@@ -1688,7 +1833,7 @@ function normalize(text, noteMarks = false) {
   // 音名标记 [C4] 先藏成占位符，不然下面那句会把方括号连同音名一起当装饰符号清掉。
   // 占位符里只有 \u0002 / \u0003 和数字，所有清理规则都碰不到它。
   const held = [];
-  if (noteMarks) s = s.replace(/\[[^\]\n]{1,12}\]/g, (m) => `\u0002${held.push(m) - 1}\u0003`);
+  if (noteMarks) s = s.replace(/\[[^\]\n]{1,24}\]/g, (m) => `\u0002${held.push(m) - 1}\u0003`);
   s = s.replace(/\u3000/g, ' ').replace(/[\u200B-\u200D\uFEFF]/g, '');
   s = s.replace(/[。、]/g, (c) => (c === '。' ? '.' : ','));
   s = s.replace(/[“”]/g, '');
@@ -1715,14 +1860,23 @@ function* segment(text) {
   let i = 0;
 
   const flush = (end, mark) => {
-    const body = text.slice(start, end).trim();
+    const slice = text.slice(start, end);
+    const body = slice.trim();
     if (!body) return null;
-    const clauses = splitClauses(body);
+    // 小句起点是它在规范化文本里的绝对下标，供 srcStart/srcEnd 使用。
+    const bodyStart = start + (slice.length - slice.trimStart().length);
+    const clauses = splitClauses(body, bodyStart);
     return clauses.length ? {kind: classify(mark), end: mark, clauses} : null;
   };
 
   while (i < text.length) {
     const ch = text[i];
+    // 音名标记里的冒号和句点不是标点：[C4:0.5] 不能被切成两句。
+    if (ch === '[') {
+      const close = text.indexOf(']', i + 1);
+      i = close > i ? close + 1 : i + 1;
+      continue;
+    }
     if (ch === '\n') {
       const sentence = flush(i, '');
       start = i + 1;
@@ -1749,19 +1903,32 @@ function* segment(text) {
   if (sentence) yield sentence;
 }
 
-function splitClauses(body) {
+function splitClauses(body, bodyStart = 0) {
   const out = [];
   let start = 0;
   for (let i = 0; i < body.length; i += 1) {
     const ch = body[i];
+    // 跳过音名标记，[C4:2] 里的冒号不是小句分隔符。
+    if (ch === '[') {
+      const close = body.indexOf(']', i + 1);
+      i = close > i ? close : i;
+      continue;
+    }
     if (!',;:'.includes(ch)) continue;
-    const text = body.slice(start, i).trim();
-    if (text) out.push({text, mark: ch});
-    else if (out.length) out[out.length - 1].mark = ch;
+    const slice = body.slice(start, i);
+    const text = slice.trim();
+    if (text) {
+      const at = bodyStart + start + (slice.length - slice.trimStart().length);
+      out.push({text, mark: ch, start: at, end: at + text.length});
+    } else if (out.length) out[out.length - 1].mark = ch;
     start = i + 1;
   }
-  const tail = body.slice(start).trim();
-  if (tail) out.push({text: tail, mark: ''});
+  const slice = body.slice(start);
+  const tail = slice.trim();
+  if (tail) {
+    const at = bodyStart + start + (slice.length - slice.trimStart().length);
+    out.push({text: tail, mark: '', start: at, end: at + tail.length});
+  }
   return out;
 }
 
@@ -1800,18 +1967,19 @@ function detectLanguage(src) {
 
 // ─────────────────────────── 4. 分词与读音展开 ───────────────────────────
 
-const TOKEN_RE = /(\[[^\]\n]{1,12}\])|([A-Za-z]+(?:['\-][A-Za-z]+)*)|(\d+(?:\.\d+)?)|([\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF])|([\u3041-\u309F\u30A1-\u30FF]+)|([\s\S])/gu;
+const TOKEN_RE = /(\[[^\]\n]{1,24}\])|([A-Za-z]+(?:['\-][A-Za-z]+)*)|(\d+(?:\.\d+)?)|([\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF])|([\u3041-\u309F\u30A1-\u30FF]+)|([\s\S])/gu;
 
 /** 汉字 / 假名串 / 拉丁词 / 数字 / 音名标记 / 其他（韩文、西里尔、表情符号……）。 */
 function tokenize(text) {
   const out = [];
   for (const m of text.matchAll(TOKEN_RE)) {
-    if (m[1] !== undefined) out.push({type: 'note', text: m[1]});
-    else if (m[2] !== undefined) out.push({type: 'word', text: m[2]});
-    else if (m[3] !== undefined) out.push({type: 'number', text: m[3]});
-    else if (m[4] !== undefined) out.push({type: 'cjk', text: m[4]});
-    else if (m[5] !== undefined) out.push({type: 'kana', text: m[5]});
-    else if (m[6] !== undefined && !/\s/u.test(m[6])) out.push({type: 'other', text: m[6]});
+    const index = m.index;
+    if (m[1] !== undefined) out.push({type: 'note', text: m[1], index});
+    else if (m[2] !== undefined) out.push({type: 'word', text: m[2], index});
+    else if (m[3] !== undefined) out.push({type: 'number', text: m[3], index});
+    else if (m[4] !== undefined) out.push({type: 'cjk', text: m[4], index});
+    else if (m[5] !== undefined) out.push({type: 'kana', text: m[5], index});
+    else if (m[6] !== undefined && !/\s/u.test(m[6])) out.push({type: 'other', text: m[6], index});
   }
   return out;
 }
@@ -2262,7 +2430,7 @@ function pinyinSyllable(raw) {
 
 function looksLikePinyin(src) {
   // 音名标记不参与判定，否则 ni3[C4] hao3[D4] 永远识别不出来
-  const tokens = src.replace(/\[[^\]\n]{1,12}\]/g, ' ').replace(/[,;:.!?…]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const tokens = src.replace(/\[[^\]\n]{1,24}\]/g, ' ').replace(/[,;:.!?…]/g, ' ').trim().split(/\s+/).filter(Boolean);
   if (!tokens.length || tokens.length > 200) return false;
   let toned = false;
   for (const tok of tokens) {
@@ -2322,7 +2490,7 @@ function toHiragana(ch) {
   return cp >= 0x30a1 && cp <= 0x30f6 ? String.fromCodePoint(cp - 0x60) : ch;
 }
 
-function kanaSyllable(text, part) {
+function kanaSyllable(text, part, start = 0, end = text.length) {
   const g = ONSETS[part.onset] ?? ONSETS[''];
   const syllable = {
     text,
@@ -2335,6 +2503,8 @@ function kanaSyllable(text, part) {
     jitter: unit(hash(text), 0x9e37),
     kind: 'kana',
     moras: 1,
+    srcStart: start,
+    srcEnd: end,
   };
   if (part.nasalOnly) syllable.nasalOnly = true;
   return syllable;
@@ -2348,18 +2518,21 @@ function kanaSyllables(text) {
     const raw = text[i];
     if (raw === 'っ' || raw === 'ッ') {
       // 促音占一拍，但自己不发声；后面那个辅音负责把这一拍填满
-      out.push({text: raw, kind: 'kana', pause: true, moras: 1});
+      out.push({text: raw, kind: 'kana', pause: true, moras: 1, srcStart: i, srcEnd: i + 1});
       prev = null;
       continue;
     }
     if (raw === 'ー') {
       // 长音把前一拍再拖一拍，声调曲线跟着一起拉长
-      if (prev) prev.moras += 1;
+      if (prev) {
+        prev.moras += 1;
+        prev.srcEnd = i + 1;
+      }
       continue;
     }
     const ch = toHiragana(raw);
     if (ch === 'ん') {
-      prev = kanaSyllable(raw, {onset: 'n', vowel: 'ə', nasalOnly: true});
+      prev = kanaSyllable(raw, {onset: 'n', vowel: 'ə', nasalOnly: true}, i, i + 1);
       out.push(prev);
       continue;
     }
@@ -2369,12 +2542,12 @@ function kanaSyllables(text) {
     const small = SMALL_VOWELS[next];
     // きゃ / しぇ / ふぁ / てぃ：辅音不变、只换元音，占一拍
     if (small && (YOON.has(next) || base.onset !== '')) {
-      prev = kanaSyllable(raw + text[i + 1], {onset: base.onset, vowel: small});
+      prev = kanaSyllable(raw + text[i + 1], {onset: base.onset, vowel: small}, i, i + 2);
       out.push(prev);
       i += 1;
       continue;
     }
-    prev = kanaSyllable(raw, {onset: base.onset, vowel: base.vowel});
+    prev = kanaSyllable(raw, {onset: base.onset, vowel: base.vowel}, i, i + 1);
     out.push(prev);
   }
   return out;
@@ -2384,18 +2557,29 @@ function kanaSyllables(text) {
 // 写成 あ[C4] 就是「这个字唱 C4」。C4 = MIDI 60，规划期按 register 换算成相对半音，
 // 所以 render 一行都不用改；标记紧跟在前一个有声字符后面，连写多个就是音节内的滑音：
 // あ[C4][E4] 从 C4 滑到 E4。
+// 时值写在冒号后面，单位是拍（一拍 = 1/tempo 秒）：あ[C4:2]。
+// 第三个数字是力度倍率：あ[C4:2:0.6]。
 
-const NOTE_RE = /^([a-g])([#♯b♭]?)(-?\d{1,2})$/;
+const NOTE_RE = /^([a-g])([#♯b♭]?)(-?\d{1,2})(?::(\d+(?:\.\d+)?))?(?::(\d+(?:\.\d+)?))?$/;
 const NOTE_STEP = {c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11};
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-/** "C4" / "F#3" / "Bb5" → MIDI 音高；认不出来返回 null。 */
+/** "C4" / "F#3" / "Bb5:2" / "C4:2:0.6" → {midi, beats, gain}；认不出来返回 null。 */
 function parseNote(raw) {
   const m = NOTE_RE.exec(String(raw).trim().toLowerCase());
   if (!m) return null;
   const accidental = m[2] === '#' || m[2] === '♯' ? 1 : m[2] ? -1 : 0;
   const midi = (Number(m[3]) + 1) * 12 + NOTE_STEP[m[1]] + accidental;
-  return midi >= 0 && midi <= 127 ? midi : null;
+  if (!(midi >= 0 && midi <= 127)) return null;
+  const beats = m[4] === undefined ? null : Number(m[4]);
+  const gain = m[5] === undefined ? null : Number(m[5]);
+  if (beats !== null && !(Number.isFinite(beats) && beats > 0)) return null;
+  if (gain !== null && !(Number.isFinite(gain) && gain >= 0)) return null;
+  return {
+    midi,
+    beats: beats === null ? null : clamp(beats, 0.05, 32),
+    gain: gain === null ? null : clamp(gain, 0, 4),
+  };
 }
 
 /** MIDI 音高 → "C4"，给 cues 和演示页显示用。 */
@@ -2408,12 +2592,22 @@ function noteName(midi) {
 /** 只由音名标记组成的串（" [C4][E4]" → 两个音高，认不出来的忽略并记 warning）。 */
 function notesOf(raw, sf) {
   const out = [];
-  for (const m of String(raw).matchAll(/\[([^\]\n]{1,12})\]/g)) {
-    const midi = parseNote(m[1]);
-    if (midi === null) sf.warnings.push(`音名无法解析「[${m[1]}]」`);
-    else out.push(midi);
+  for (const m of String(raw).matchAll(/\[([^\]\n]{1,24})\]/g)) {
+    const note = parseNote(m[1]);
+    if (!note) sf.warnings.push(`Unreadable note mark "[${m[1]}]"`);
+    else out.push(note);
   }
   return out;
+}
+
+/** 把音名挂到音节上；时值和力度取第一个写了它们的标记。 */
+function attachNotes(syl, marks) {
+  if (!marks.length) return;
+  syl.notes = [...(syl.notes ?? []), ...marks.map((mark) => mark.midi)];
+  const beats = marks.find((mark) => mark.beats !== null);
+  const gain = marks.find((mark) => mark.gain !== null);
+  if (beats) syl.noteBeats = beats.beats;
+  if (gain) syl.noteGain = gain.gain;
 }
 
 // ─────────────────────────── 6. 音节与韵律 ───────────────────────────
@@ -2454,32 +2648,51 @@ function makeSyllable(text, spec, kind) {
   };
 }
 
-function wordSyllables(word, sf) {
+/** 每个字母一声，元音取字母名；缩写和 char 粒度共用这一段。 */
+function letterSyllables(word) {
   const out = [];
-  if (sf.readAcronyms && /^[A-Z]{2,5}$/.test(word)) {
-    for (const letter of word) {
-      const name = LETTER_NAMES[letter.toLowerCase()];
-      if (name) out.push(makeSyllable(letter, {vowels: name.vowels, onset: name.onset ?? 'none'}, 'latin'));
-    }
-  } else {
-    for (const s of syllabifyWord(word)) {
-      out.push(makeSyllable(s.chunk, {vowels: s.vowels, onset: s.onset, coda: s.coda, stress: s.stress}, 'latin'));
-    }
+  for (let i = 0; i < word.length; i += 1) {
+    const name = LETTER_NAMES[word[i].toLowerCase()];
+    if (!name) continue;
+    const syl = makeSyllable(word[i], {vowels: name.vowels, onset: name.onset ?? 'none'}, 'latin');
+    syl.srcStart = i;
+    syl.srcEnd = i + 1;
+    out.push(syl);
   }
   return out;
 }
 
-function textSyllables(text, sf) {
+function wordSyllables(word, sf) {
+  if (sf.readAcronyms && /^[A-Z]{2,5}$/.test(word)) return letterSyllables(word);
+  // 逐字模式：Animalese 那种密度。
+  if (sf.granularity === 'char') return letterSyllables(word);
+  return syllabifyWord(word).map((s) => makeSyllable(
+    s.chunk, {vowels: s.vowels, onset: s.onset, coda: s.coda, stress: s.stress}, 'latin',
+  ));
+}
+
+/** 给一整段音节写同一个源文本区间（拉丁词、数字展开这种拿不到逐字位置的情况）。 */
+function markSpan(list, start, end) {
+  for (const syl of list) {
+    syl.srcStart = start;
+    syl.srcEnd = end;
+  }
+  return list;
+}
+
+function textSyllables(text, sf, baseOffset = 0) {
   const out = [];
   // 英文和数字的音名钉在第一个音节；假名钉在最近的有声音节。
   // 促音（っ）和长音（ー）自己不产生有声音节。
   let last = null;
   for (const tok of tokenize(text)) {
+    const start = baseOffset + (tok.index ?? 0);
+    const end = start + tok.text.length;
     if (tok.type === 'note') {
       const notes = notesOf(tok.text, sf);
       if (!notes.length) continue;
-      if (last) last.notes = [...(last.notes ?? []), ...notes];
-      else sf.warnings.push(`音名标记「${tok.text}」前面没有可发声的字符`);
+      if (last) attachNotes(last, notes);
+      else sf.warnings.push(`Note mark "${tok.text}" has no audible character before it`);
       continue;
     }
     let list = [];
@@ -2487,16 +2700,37 @@ function textSyllables(text, sf) {
       // 数字先读成词，再递归切音节；每个词自己编号。
       // 注意别改写成 list = ...：那会把整串数字并成一个 wordId，字间停顿会跟着变。
       const words = textSyllables(spellNumber(tok.text, sf.language), sf);
+      markSpan(words, start, end);
       if (words.length) last = words.find((syl) => !syl.pause) ?? last;
       for (const syl of words) out.push(syl);
       continue;
     }
-    if (tok.type === 'word') list = wordSyllables(tok.text, sf);
-    else if (tok.type === 'number') {
-      for (const ch of tok.text) list.push(hashSyllable(ch, 'other'));
-    } else if (tok.type === 'kana') list = kanaSyllables(tok.text);
-    else if (tok.type === 'cjk') list = [hashSyllable(tok.text, 'cjk')];
-    else if (speakable(tok.text)) list = [hashSyllable(tok.text, 'other')];
+    if (tok.type === 'word') {
+      list = wordSyllables(tok.text, sf);
+      if (sf.granularity === 'char' || (sf.readAcronyms && /^[A-Z]{2,5}$/.test(tok.text))) {
+        for (const syl of list) {
+          syl.srcStart += start;
+          syl.srcEnd += start;
+        }
+      } else {
+        markSpan(list, start, end);
+      }
+    } else if (tok.type === 'number') {
+      for (let i = 0; i < tok.text.length; i += 1) {
+        list.push(hashSyllable(tok.text[i], 'other'));
+      }
+      markSpan(list, start, end);
+    } else if (tok.type === 'kana') {
+      list = kanaSyllables(tok.text);
+      for (const syl of list) {
+        syl.srcStart += start;
+        syl.srcEnd += start;
+      }
+    } else if (tok.type === 'cjk') {
+      list = markSpan([hashSyllable(tok.text, 'cjk')], start, end);
+    } else if (speakable(tok.text)) {
+      list = markSpan([hashSyllable(tok.text, 'other')], start, end);
+    }
     if (!list.length) continue;
     const sounding = list.filter((syl) => !syl.pause);
     if (sounding.length) last = sounding[tok.type === 'kana' ? sounding.length - 1 : 0];
@@ -2509,36 +2743,42 @@ function textSyllables(text, sf) {
   return out;
 }
 
-function pinyinClause(text, sf) {
+function pinyinClause(text, sf, baseOffset = 0) {
   const out = [];
-  for (const raw of text.trim().split(/\s+/)) {
-    if (!raw) continue;
+  const re = /\S+/g;
+  let match;
+  while ((match = re.exec(text))) {
+    const raw = match[0];
+    const start = baseOffset + match.index;
+    const end = start + raw.length;
     // 音名标记可以贴在拼音词尾：ni3[C4]。先切下来，否则整词解析失败。
-    const m = sf.noteMarks ? /^(.*?)((?:\[[^\]\n]{1,12}\])+)$/.exec(raw) : null;
+    const m = sf.noteMarks ? /^(.*?)((?:\[[^\]\n]{1,24}\])+)$/.exec(raw) : null;
     if (m && !m[1]) {
       // 整个词只有标记（例如标记前多打了个空格），没有音节可钉
       notesOf(m[2], sf);
-      sf.warnings.push(`音名标记「${raw}」前面没有可发声的字符`);
+      sf.warnings.push(`Note mark "${raw}" has no audible character before it`);
       continue;
     }
     const tok = m ? m[1] : raw;
     const notes = m ? notesOf(m[2], sf) : [];
     const syl = pinyinSyllable(tok);
     if (syl) {
-      if (notes.length) syl.notes = notes;
+      attachNotes(syl, notes);
       syl.wordId = sf.word++;
+      syl.srcStart = start;
+      syl.srcEnd = m && m[1] ? start + m[1].length : end;
       out.push(syl);
     } else {
-      sf.warnings.push(`拼音无法解析「${tok}」，按普通文本处理`);
+      sf.warnings.push(`Pinyin "${tok}" could not be parsed; reading it as plain text`);
       // raw 里还带着音名，交给文本前端自己挂到音节上
-      for (const fallback of textSyllables(raw, sf)) out.push(fallback);
+      for (const fallback of textSyllables(raw, sf, start)) out.push(fallback);
     }
   }
   return out;
 }
 
-function syllablesOf(text, sf) {
-  return sf.mode === 'pinyin' ? pinyinClause(text, sf) : textSyllables(text, sf);
+function syllablesOf(text, sf, baseOffset = 0) {
+  return sf.mode === 'pinyin' ? pinyinClause(text, sf, baseOffset) : textSyllables(text, sf, baseOffset);
 }
 
 function terminalAt(kind, p, c) {
@@ -2574,6 +2814,11 @@ function buildPlan(sentences, src, sf, opts) {
   let si = 0;
   outer:
   for (const sentence of sentences) {
+    // maxDuration 0 表示不留任何时间：直接得到空乐谱。
+    if (maxDuration <= 0) {
+      truncated = true;
+      break;
+    }
     const total = sentence.clauses.reduce((n, cl) => n + cl.syllables.length, 0);
     if (!total) continue;
     let done = 0;
@@ -2589,7 +2834,14 @@ function buildPlan(sentences, src, sf, opts) {
         if (syl.pause) {
           // 促音：一整拍静音，后面那个辅音的闭口正好接上
           const hold = base * (syl.moras ?? 1);
-          events.push({kind: 'pause', t0: t, t1: t + hold, reason: syl.text, after: 'mora'});
+          events.push({
+            kind: 'pause',
+            t0: t,
+            t1: t + hold,
+            reason: syl.text,
+            after: 'mora',
+            ...(syl.srcStart != null ? {srcStart: syl.srcStart, srcEnd: syl.srcEnd} : {}),
+          });
           t += hold;
           if (t > maxDuration) {
             truncated = true;
@@ -2617,7 +2869,10 @@ function buildPlan(sentences, src, sf, opts) {
         const factor = syl.kind === 'kana'
           ? (sentenceLast ? 1.4 : clauseLast ? 1.08 : 0.85)
           : (sentenceLast ? 1.55 : clauseLast ? 1.35 : syl.stress ? 0.92 : 0.78);
-        const dur = Math.max(0.03, base * factor * (syl.tone === 3 ? 1.08 : 1) * (syl.moras ?? 1));
+        // 音名写成 [C4:2] 时以拍为单位指定长度；[C4:2:0.6] 再给一个力度倍率。
+        const dur = Math.max(0.03, base * (syl.noteBeats ?? factor * (syl.tone === 3 ? 1.08 : 1) * (syl.moras ?? 1)));
+        const amp = (sentence.kind === 'exclaim' ? 1.22 : sentence.kind === 'ellipsis' ? 0.86 : 1)
+          * (syl.noteGain ?? 1);
         events.push({
           kind: 'syl',
           t0: t,
@@ -2628,12 +2883,13 @@ function buildPlan(sentences, src, sf, opts) {
           onset: {...syl.onset},
           coda: syl.coda,
           pitch,
-          amp: sentence.kind === 'exclaim' ? 1.22 : sentence.kind === 'ellipsis' ? 0.86 : 1,
+          amp,
           stress: syl.stress ? 1 : 0,
           tone: syl.tone,
           jitter: syl.jitter,
           kindOf: syl.kind,
           ...(manual ? {notes: syl.notes.slice()} : {}),
+          ...(syl.srcStart != null ? {srcStart: syl.srcStart, srcEnd: syl.srcEnd} : {}),
           ...(syl.kind === 'kana' ? {moras: syl.moras, nasalOnly: syl.nasalOnly} : {}),
           phraseId: si,
           terminal: sentenceLast,
@@ -2650,6 +2906,7 @@ function buildPlan(sentences, src, sf, opts) {
           onset: syl.onset.type,
           stress: syl.stress ? 1 : 0,
           tone: syl.tone,
+          ...(syl.srcStart != null ? {srcStart: syl.srcStart, srcEnd: syl.srcEnd} : {}),
           mouth: mouthOf(syl.vowels[0]),
         });
         t += dur;
@@ -2679,10 +2936,11 @@ function buildPlan(sentences, src, sf, opts) {
   }
 
   return {
-    version: 1,
+    version: PLAN_VERSION,
     text: src,
     mode: sf.mode,
     language: sf.language,
+    granularity: sf.granularity ?? 'syllable',
     tempo,
     ...(notesUsed ? {register} : {}),
     events,
@@ -2697,33 +2955,44 @@ function buildPlan(sentences, src, sf, opts) {
  * 分析文本，得到一份与音色无关的「乐谱」。
  * @param {string} text
  * @param {object} [opts] tempo / mode / noteMarks / register / language / readNumbers /
- *   readAcronyms / pauseScale / maxDuration / contours
+ *   readAcronyms / pauseScale / maxDuration / targetDuration / granularity / contours
  */
 function analyze(text, opts = {}) {
-  for (const key of ['tempo', 'pauseScale', 'maxDuration']) {
+  for (const key of ['tempo', 'pauseScale', 'maxDuration', 'targetDuration']) {
     const value = opts[key];
-    if (value != null && (!isNum(value) || (key === 'maxDuration' && value < 0))) {
-      throw new TypeError(key + (key === 'maxDuration' ? ' 必须是非负有限数字' : ' 必须是有限数字'));
+    if (value == null) continue;
+    if (!isNum(value) || ((key === 'maxDuration' || key === 'targetDuration') && value < 0)) {
+      throw error('BEEP_OPTION', `${key} must be a non-negative finite number`);
     }
+  }
+  if (opts.targetDuration != null && opts.targetDuration <= 0) {
+    throw error('BEEP_OPTION', 'targetDuration must be greater than 0');
+  }
+  const granularity = opts.granularity ?? 'syllable';
+  if (granularity !== 'syllable' && granularity !== 'char') {
+    throw error('BEEP_OPTION', `granularity must be 'syllable' or 'char' (got "${granularity}")`);
   }
   const contours = resolveContours(opts.contours);
   const noteMarks = opts.noteMarks ?? 'off';
   if (noteMarks !== 'off' && noteMarks !== 'auto') {
-    throw new TypeError(`noteMarks 只能是 'off' 或 'auto'，收到 "${noteMarks}"`);
+    throw error('BEEP_OPTION', `noteMarks must be 'off' or 'auto' (got "${noteMarks}")`);
   }
   if (opts.register !== undefined && (!isNum(opts.register) || opts.register < 0 || opts.register > 127)) {
-    throw new TypeError(`register 必须是 0..127 的 MIDI 音高，收到 ${opts.register}`);
+    throw error('BEEP_OPTION', `register must be a MIDI note between 0 and 127 (got ${opts.register})`);
   }
   const src = normalize(text, noteMarks === 'auto');
   const language = opts.language && opts.language !== 'auto' ? opts.language : detectLanguage(src);
   const mode = opts.mode && opts.mode !== 'auto' ? opts.mode : (looksLikePinyin(src) ? 'pinyin' : 'text');
-  if (mode !== 'text' && mode !== 'pinyin') throw new TypeError(`mode 只能是 'text' 或 'pinyin'，收到 "${mode}"`);
+  if (mode !== 'text' && mode !== 'pinyin') {
+    throw error('BEEP_OPTION', `mode must be 'text' or 'pinyin' (got "${mode}")`);
+  }
   const sf = {
     mode,
     language,
     noteMarks: noteMarks === 'auto',
     readNumbers: opts.readNumbers !== false,
     readAcronyms: opts.readAcronyms !== false,
+    granularity,
     warnings: [],
     word: 0,
   };
@@ -2731,14 +3000,38 @@ function analyze(text, opts = {}) {
   // 按句展开：达到时长上限后不再分析后续句子；当前句保留完整韵律。
   function* sentences() {
     for (const s of segment(src)) {
-      const clauses = s.clauses.map((cl) => ({mark: cl.mark, syllables: syllablesOf(cl.text, sf)}));
+      const clauses = s.clauses.map((cl) => ({
+        mark: cl.mark,
+        syllables: syllablesOf(cl.text, sf, cl.start ?? 0),
+      }));
       // 只有促音占位、没有真音节的小句不出声
       if (clauses.some((cl) => cl.syllables.some((syl) => !syl.pause))) {
         yield {kind: s.kind, end: s.end, clauses};
       }
     }
   }
-  return buildPlan(sentences(), src, sf, {...opts, contours});
+  // 超过 maxDuration 就在分析阶段停下；targetDuration 再把整条时间轴缩放到精确时长。
+  const plan = buildPlan(sentences(), src, sf, {...opts, maxDuration: opts.maxDuration ?? 600, contours});
+  if (isNum(opts.targetDuration) && opts.targetDuration > 0 && plan.duration > 0) {
+    rescalePlan(plan, opts.targetDuration / plan.duration);
+  }
+  return plan;
+}
+
+/** 把整条时间轴按比例缩放，音高不变；用于 targetDuration。 */
+function rescalePlan(plan, factor) {
+  if (!(factor > 0) || !Number.isFinite(factor) || factor === 1) return plan;
+  for (const ev of plan.events) {
+    ev.t0 *= factor;
+    ev.t1 *= factor;
+  }
+  for (const cue of plan.cues) {
+    cue.t0 *= factor;
+    cue.t1 *= factor;
+  }
+  plan.duration *= factor;
+  plan.tempo /= factor;
+  return plan;
 }
 
 // ─────────────────────────── 7. DSP ───────────────────────────
@@ -2888,37 +3181,62 @@ function dcBlock(buf) {
   }
 }
 
+/**
+ * 校验一个 Plan 的结构；render() 在开始前会过一遍。
+ * @param {object} plan
+ * @returns {object} 同一个 plan
+ */
 function validatePlan(plan) {
-  if (!plan || typeof plan !== 'object' || plan.version !== 1) {
-    throw new TypeError('plan 无效：需要 analyze() 返回的对象（version: 1）');
+  if (!plan || typeof plan !== 'object' || plan.version !== PLAN_VERSION) {
+    throw error('BEEP_PLAN', `Invalid plan: expected an analyze() result with version ${PLAN_VERSION}`);
   }
-  if (!Array.isArray(plan.events)) throw new TypeError('plan.events 必须是数组');
-  if (!isNum(plan.duration) || plan.duration < 0) throw new TypeError('plan.duration 必须是非负数字');
+  if (!Array.isArray(plan.events)) throw error('BEEP_PLAN', 'plan.events must be an array');
+  if (!isNum(plan.duration) || plan.duration < 0) throw error('BEEP_PLAN', 'plan.duration must be a non-negative number');
   let prev = -Infinity;
   for (const ev of plan.events) {
-    if (!ev || !isNum(ev.t0) || !isNum(ev.t1) || ev.t1 < ev.t0) throw new TypeError('plan.events 里有非法时间');
-    if (ev.t0 < prev - 1e-9) throw new TypeError('plan.events 必须按时间排序');
+    if (!ev || !isNum(ev.t0) || !isNum(ev.t1) || ev.t1 < ev.t0) {
+      throw error('BEEP_PLAN', 'plan.events contains an invalid time range');
+    }
+    if (ev.t0 < prev - 1e-9) throw error('BEEP_PLAN', 'plan.events must be sorted by t0');
     prev = ev.t0;
   }
+  return plan;
+}
+
+/** normalize 选项 → 目标峰值；false 表示不处理。 */
+function resolveNormalize(value) {
+  if (value == null || value === false) return 0;
+  if (value === true) return 0.98;
+  const target = Number(value);
+  if (!(Number.isFinite(target) && target > 0 && target <= 1)) {
+    throw error('BEEP_NORMALIZE', 'normalize must be false, true, or a number in (0, 1]');
+  }
+  return target;
 }
 
 /**
  * 把 Plan 渲染成采样。
  * @param {object} plan analyze() 的返回值（也可以是手写的、同结构的对象）
- * @param {object} [opts] voice / sampleRate / seed / reverb / pitch / cues
+ * @param {object} [opts] voice / sampleRate / seed / reverb / pitch / cues / normalize
  */
 function render(plan, opts = {}) {
   validatePlan(plan);
   const voice = resolveVoice(opts.voice);
   const sr = Math.round(opts.sampleRate ?? 44100);
-  if (!(sr >= 4000 && sr <= 384000)) throw new TypeError(`sampleRate 需要 4000..384000，收到 ${opts.sampleRate}`);
+  if (!(sr >= 4000 && sr <= 384000)) {
+    throw error('BEEP_SAMPLE_RATE', `sampleRate must be between 4000 and 384000 (got ${opts.sampleRate})`);
+  }
   const transpose = Number(opts.pitch ?? 0);
-  if (!Number.isFinite(transpose)) throw new TypeError('pitch 必须是数字（半音）');
+  if (!Number.isFinite(transpose)) throw error('BEEP_PITCH', 'pitch must be a finite number of semitones');
+  const normalizeTarget = resolveNormalize(opts.normalize);
   const seed = Number(opts.seed ?? 0) | 0;
   const reverbMix = clamp(Number(opts.reverb ?? voice.reverb ?? 0) || 0, 0, 1);
   const cues = opts.cues === false || !Array.isArray(plan.cues)
     ? []
-    : plan.cues.map((c) => ({...c, midi: voice.register + transpose + c.pitch}));
+    : plan.cues.map((c) => ({
+      ...c,
+      midi: voice.register + transpose + (isNum(c.pitch) ? c.pitch : 0),
+    }));
 
   if (!(plan.duration > 0) || !plan.events.length) {
     return {samples: new Float32Array(0), sampleRate: sr, duration: 0, cues: []};
@@ -3037,6 +3355,18 @@ function render(plan, opts = {}) {
   for (let i = 0; i < length; i += 1) samples[i] = Math.tanh(samples[i] * voice.drive);
   if (reverbMix > 0) addReverb(samples, sr, reverbMix);
   dcBlock(samples);
+  if (normalizeTarget > 0) {
+    // 峰值归一化：不同声线的 gain 差几个 dB，混在一起时用它可以对齐响度。
+    let peak = 0;
+    for (let i = 0; i < length; i += 1) {
+      const v = samples[i] < 0 ? -samples[i] : samples[i];
+      if (v > peak) peak = v;
+    }
+    if (peak > 0) {
+      const scale = normalizeTarget / peak;
+      for (let i = 0; i < length; i += 1) samples[i] *= scale;
+    }
+  }
   for (let i = 0; i < length; i += 1) {
     const v = samples[i];
     samples[i] = v < -1 ? -1 : v > 1 ? 1 : v;
@@ -3065,7 +3395,7 @@ function speak(text, opts = {}) {
 /** Float32Array → 16 位单声道 WAV 的字节内容。 */
 function toWav(samples, sampleRate = 44100) {
   const sr = Math.round(sampleRate);
-  if (!(sr > 0)) throw new TypeError('sampleRate 必须是正整数');
+  if (!(sr > 0)) throw error('BEEP_SAMPLE_RATE', 'sampleRate must be a positive integer');
   const n = samples?.length ?? 0;
   const bytes = new Uint8Array(44 + n * 2);
   const view = new DataView(bytes.buffer);
@@ -3101,17 +3431,22 @@ const els = {
   voice: $('voice'),
   mode: $('mode'),
   noteMarks: $('note-marks'),
+  granularity: $('granularity'),
   tempo: $('tempo'),
   pitch: $('pitch'),
   reverb: $('reverb'),
   play: $('play'),
   save: $('save'),
+  copyLink: $('copy-link'),
+  copyCode: $('copy-code'),
   language: $('language'),
   sampleRate: $('sample-rate'),
   seed: $('seed'),
   randomSeed: $('random-seed'),
   pauseScale: $('pause-scale'),
   maxDuration: $('max-duration'),
+  targetDuration: $('target-duration'),
+  normalize: $('normalize'),
   readNumbers: $('read-numbers'),
   readAcronyms: $('read-acronyms'),
   customVoice: $('custom-voice'),
@@ -3267,20 +3602,24 @@ function readCustomVoice(base) {
 function options() {
   const base = presetVoice();
   const voice = checkValue(els.customVoice, false) ? readCustomVoice(base) : presetName();
+  const target = numValue(els.targetDuration, 0);
   return {
     voice,
     mode: strValue(els.mode, 'auto'),
     noteMarks: strValue(els.noteMarks, 'off'),
     language: strValue(els.language, 'auto'),
+    granularity: strValue(els.granularity, 'syllable'),
     tempo: numValue(els.tempo, base.tempo),
     pitch: numValue(els.pitch, 0),
     reverb: numValue(els.reverb, 0),
     pauseScale: numValue(els.pauseScale, 1),
     maxDuration: Math.min(600, Math.max(0.5, numValue(els.maxDuration, 600))),
+    ...(target > 0 ? {targetDuration: target} : {}),
     sampleRate: Math.round(numValue(els.sampleRate, 44100)),
     seed: intValue(els.seed, 0),
     readNumbers: checkValue(els.readNumbers, true),
     readAcronyms: checkValue(els.readAcronyms, true),
+    normalize: checkValue(els.normalize, false) ? 0.98 : false,
   };
 }
 
@@ -3392,11 +3731,7 @@ function message(text, tone = 'note') {
 }
 
 function englishWarning(warning) {
-  const text = String(warning);
-  const pinyin = text.match(/^拼音无法解析「(.*)」，按普通文本处理$/);
-  return pinyin
-    ? `Could not parse “${pinyin[1]}” as pinyin; read as plain text.`
-    : text;
+  return String(warning);
 }
 
 function errorText(err) {
@@ -3792,7 +4127,7 @@ function downloadCues() {
     message('NOTE / Speak once before downloading cues.', 'note');
     return;
   }
-  const header = 'index,text,start_s,end_s,duration_s,vowel,note,onset,stress,tone,midi,mouth_open,mouth_wide';
+  const header = 'index,text,start_s,end_s,duration_s,vowel,note,onset,stress,tone,midi,mouth_open,mouth_wide,src_start,src_end';
   const rows = cues.map((cue) => [
     cue.i + 1,
     cue.text,
@@ -3807,6 +4142,8 @@ function downloadCues() {
     Number.isFinite(cue.midi) ? fmt(cue.midi, 1) : '',
     fmt(cue.mouth.open),
     fmt(cue.mouth.wide),
+    cue.srcStart ?? '',
+    cue.srcEnd ?? '',
   ]);
   const csv = [header, ...rows.map((row) => row.map(csvCell).join(','))].join('\n');
   downloadText(`\uFEFF${csv}`, `${PREFIX}-cues.csv`, 'text/csv;charset=utf-8');
@@ -3904,6 +4241,7 @@ function tick() {
 let timer = 0;
 
 function schedule() {
+  syncUrl();
   clearTimeout(timer);
   timer = setTimeout(rebuild, 180);
 }
@@ -3920,6 +4258,131 @@ function randomSeed() {
   setValue('seed', value);
   syncLabels();
   schedule();
+}
+
+/* ---------- share state ---------- */
+
+const SHARE_KEYS = [
+  ['text', () => els.text?.value ?? ''],
+  ['voice', () => els.voice?.value ?? 'bibi'],
+  ['mode', () => els.mode?.value ?? 'auto'],
+  ['note-marks', () => els.noteMarks?.value ?? 'off'],
+  ['granularity', () => els.granularity?.value ?? 'syllable'],
+  ['tempo', () => els.tempo?.value ?? ''],
+  ['pitch', () => els.pitch?.value ?? ''],
+  ['reverb', () => els.reverb?.value ?? ''],
+  ['seed', () => els.seed?.value ?? ''],
+  ['language', () => els.language?.value ?? 'auto'],
+  ['sample-rate', () => els.sampleRate?.value ?? ''],
+  ['max-duration', () => els.maxDuration?.value ?? ''],
+  ['pause-scale', () => els.pauseScale?.value ?? ''],
+  ['target', () => els.targetDuration?.value ?? ''],
+  ['normalize', () => (els.normalize?.checked ? '1' : '')],
+  ['read-numbers', () => (els.readNumbers?.checked ? '1' : '0')],
+  ['read-acronyms', () => (els.readAcronyms?.checked ? '1' : '0')],
+];
+
+function shareQuery() {
+  const params = new URLSearchParams();
+  for (const [key, read] of SHARE_KEYS) {
+    const value = read();
+    if (value === '' || value == null) continue;
+    params.set(key, value);
+  }
+  return params;
+}
+
+function shareUrl() {
+  const loc = globalThis.location;
+  if (!loc) return '';
+  try {
+    const url = new URL(loc.href);
+    url.search = shareQuery().toString();
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return '';
+  }
+}
+
+function syncUrl() {
+  const loc = globalThis.location;
+  if (!loc || !globalThis.history?.replaceState) return;
+  try {
+    const url = new URL(loc.href);
+    url.search = shareQuery().toString();
+    globalThis.history.replaceState(null, '', url.toString());
+  } catch {
+    // file:// 或受限环境里不能改地址栏，忽略即可。
+  }
+}
+
+function copyLink() {
+  const url = shareUrl();
+  if (!url) {
+    message('NOTE / This page cannot build a shareable URL.', 'note');
+    return;
+  }
+  copyText(url, 'Link');
+}
+
+function copyCode() {
+  let opts;
+  try {
+    opts = options();
+  } catch (err) {
+    message(`ERROR / ${errorText(err)}`, 'error');
+    return;
+  }
+  const text = els.text?.value ?? '';
+  const snippet = `import {speak} from '@monoiar/beepblips';\n\n`
+    + `const {samples, cues, plan} = speak(${JSON.stringify(text)}, ${JSON.stringify(opts, null, 2)});\n`;
+  copyText(snippet, 'Code');
+}
+
+function applyQuery() {
+  const loc = globalThis.location;
+  if (!loc) return;
+  let params;
+  try {
+    params = new URL(loc.href).searchParams;
+  } catch {
+    return;
+  }
+  const text = params.get('text');
+  if (text !== null) els.text.value = text;
+
+  const select = (id, key) => {
+    const value = params.get(key);
+    if (value !== null) setValue(id, value);
+  };
+  select('voice', 'voice');
+  if (params.get('voice')) applyPreset();
+  select('mode', 'mode');
+  select('note-marks', 'note-marks');
+  select('granularity', 'granularity');
+  select('language', 'language');
+  select('sample-rate', 'sample-rate');
+
+  const number = (id, key) => {
+    const value = params.get(key);
+    if (value !== null) setValue(id, value);
+  };
+  for (const [id, key] of [
+    ['tempo', 'tempo'], ['pitch', 'pitch'], ['reverb', 'reverb'], ['seed', 'seed'],
+    ['max-duration', 'max-duration'], ['pause-scale', 'pause-scale'], ['target-duration', 'target'],
+  ]) number(id, key);
+
+  const flag = (id, key) => {
+    const value = params.get(key);
+    if (value === '1' || value === 'true') $(id).checked = true;
+    else if (value === '0' || value === 'false') $(id).checked = false;
+  };
+  flag('normalize', 'normalize');
+  flag('read-numbers', 'read-numbers');
+  flag('read-acronyms', 'read-acronyms');
+  updateCount();
+  syncLabels();
 }
 
 const DEMOS = {
@@ -3987,10 +4450,12 @@ els.voice.addEventListener('change', () => {
 });
 els.mode.addEventListener('change', schedule);
 els.noteMarks.addEventListener('change', schedule);
+els.granularity.addEventListener('change', schedule);
 els.language.addEventListener('change', schedule);
 els.sampleRate.addEventListener('change', schedule);
 els.readNumbers.addEventListener('change', schedule);
 els.readAcronyms.addEventListener('change', schedule);
+els.normalize.addEventListener('change', schedule);
 
 els.text.addEventListener('input', () => {
   updateCount();
@@ -4024,6 +4489,8 @@ els.resetVoice.addEventListener('click', () => {
   schedule();
 });
 els.copyVoice.addEventListener('click', copyVoice);
+els.copyLink.addEventListener('click', copyLink);
+els.copyCode.addEventListener('click', copyCode);
 els.play.addEventListener('click', play);
 els.save.addEventListener('click', saveWav);
 els.randomSeed.addEventListener('click', randomSeed);
@@ -4051,6 +4518,7 @@ els.player.addEventListener('ended', () => {
 /* ---------- boot ---------- */
 
 applyPreset();
+applyQuery();
 updateCount();
 syncLabels();
 rebuild();
