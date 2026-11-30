@@ -1,11 +1,65 @@
 {
   "name": "@monoiar/beepblips-ext",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "Placeholder for the second beepblips package; not implemented yet.",
+  "description": "Bleep synthesizer in one file, with Japanese phoneme-level consonants and singable pitch.",
+  "author": "MIAR STAFF",
+  "homepage": "https://monoiar.github.io/beepblips/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MonoIAR/beepblips.git",
+    "directory": "packages/beepblips-ext"
+  },
+  "bugs": {
+    "url": "https://github.com/MonoIAR/beepblips/issues"
+  },
   "type": "module",
-  "license": "MIT",
+  "sideEffects": false,
+  "main": "./beepblips-ext.js",
+  "types": "./beepblips-ext.d.ts",
+  "exports": {
+    ".": {
+      "types": "./beepblips-ext.d.ts",
+      "default": "./beepblips-ext.js"
+    },
+    "./browser": {
+      "types": "./browser.d.ts",
+      "default": "./browser.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "beepblips-ext": "cli.mjs"
+  },
+  "files": [
+    "beepblips-ext.js",
+    "beepblips-ext.d.ts",
+    "browser.js",
+    "browser.d.ts",
+    "cli.mjs",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "engines": {
     "node": ">=22"
-  }
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "speech",
+    "synthesis",
+    "speech-synthesis",
+    "tts",
+    "formant",
+    "bleep",
+    "wav",
+    "audio",
+    "japanese",
+    "kana",
+    "singing",
+    "game-development"
+  ],
+  "license": "MIT"
 }

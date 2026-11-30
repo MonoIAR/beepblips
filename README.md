@@ -21,10 +21,11 @@ browser, and in the bundled demo page.
 | Package | Directory | Status |
 | --- | --- | --- |
 | [`@monoiar/beepblips`](packages/beepblips) | `packages/beepblips` | Published: engine, browser playback, CLI, demo page. |
-| `@monoiar/beepblips-ext` | `packages/beepblips-ext` | Placeholder: empty until the second package is designed. |
+| [`@monoiar/beepblips-ext`](packages/beepblips-ext) | `packages/beepblips-ext` | Private 0.1.0: phoneme-level Japanese consonants, singable pitch, Plan v2. |
 
-`packages/beepblips-ext` is intentionally empty; [its README](packages/beepblips-ext/README.md)
-lists the steps to start it.
+`@monoiar/beepblips-ext` is a fork of the engine: it keeps the same public API and
+adds Japanese phoneme-level consonants and a score-driven `sing()`. It is
+`private` until its API settles; see [its README](packages/beepblips-ext/README.md).
 
 ## Development
 
@@ -44,6 +45,7 @@ only needs a script when it has something to run.
 ## Documentation
 
 - [beepblips README](packages/beepblips/README.md) — install, API, voices, CLI
+- [beepblips-ext README](packages/beepblips-ext/README.md) — Japanese phonemes, notation, `sing()`
 - [中文 README](packages/beepblips/docs/README.zh.md)
 - [CHANGELOG](packages/beepblips/CHANGELOG.md)
 - [Live demo](https://monoiar.github.io/beepblips/)

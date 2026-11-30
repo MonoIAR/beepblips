@@ -24,7 +24,9 @@ engine is one file — so the contribution loop is short.
 | `packages/beepblips/index.html` | The demo page, and the file GitHub Pages serves. |
 | `packages/beepblips/test/*.test.js` | The `node --test` suite, one file per behaviour area. |
 | `packages/beepblips/CHANGELOG.md` | User-facing release notes; add an entry for every release. |
-| `packages/beepblips-ext/` | Empty placeholder for the second package; see its README to start it. |
+| `packages/beepblips-ext/` | The fork, `@monoiar/beepblips-ext` (private 0.1.0). |
+| `packages/beepblips-ext/beepblips-ext.js` | The forked engine: phoneme-level Japanese, notation, score, Plan v2. |
+| `packages/beepblips-ext/test/*.upstream.test.js` | The upstream suite, copied verbatim; its known deviations are listed in `specs/001-beepblips-ext/decisions.md`. |
 
 ## The loop
 
