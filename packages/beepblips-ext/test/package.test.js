@@ -24,7 +24,11 @@ const pathOf = (relative) => fileURLToPath(new URL(String(relative).replace(/^\.
 test('AC-1 / FR-1：package.json 的发布元数据', () => {
   assert.equal(pkg.name, '@monoiar/beepblips-ext', 'name 应该是 @monoiar/beepblips-ext');
   assert.equal(pkg.version, '0.1.0', 'version 应该是 0.1.0');
-  assert.equal(pkg.private, true, 'private 应该是 true');
+  assert.notEqual(pkg.private, true,
+    'private 不能是 true：npm publish 会打印 "Skipping workspace … marked as private" 并以 0 退出');
+  assert.equal(pkg.publishConfig?.access, 'public',
+    'scoped 包要声明 publishConfig.access = "public"，否则默认按 restricted 发布');
+  assert.equal(typeof pkg.scripts.prepublishOnly, 'string', 'prepublishOnly 应该在发布前跑测试');
   assert.equal(pkg.type, 'module', 'type 应该是 module');
   assert.equal(pkg.sideEffects, false, 'sideEffects 应该是 false');
 });
@@ -100,6 +104,21 @@ test('FR-30：引擎源码保持零依赖、零浏览器 API、零随机', () =>
 test('FR-1：package.json 没有 dependencies / peerDependencies', () => {
   assert.ok(!('dependencies' in pkg), 'package.json 不应该有 dependencies');
   assert.ok(!('peerDependencies' in pkg), 'package.json 不应该有 peerDependencies');
+});
+
+test('FR-1：每个公共导出在 .d.ts 里都有同名声明（防漂移）', () => {
+  const types = readFileSync(pathOf(pkg.types), 'utf8');
+  for (const name of ['analyze', 'render', 'speak', 'sing', 'toWav', 'defineVoice', 'mouthOf', 'hash']) {
+    assert.match(types, new RegExp('export function ' + name + '\\b'), pkg.types + ' 缺少 ' + name + ' 的声明');
+  }
+  for (const name of ['VOICES', 'VOWELS']) {
+    assert.match(types, new RegExp('export const ' + name + '\\b'), pkg.types + ' 缺少 ' + name + ' 的声明');
+  }
+
+  const browserTypes = readFileSync(pathOf('browser.d.ts'), 'utf8');
+  for (const name of ['play', 'createQueue', 'toAudioBuffer', 'toUrl']) {
+    assert.match(browserTypes, new RegExp('export function ' + name + '\\b'), 'browser.d.ts 缺少 ' + name + ' 的声明');
+  }
 });
 
 test('FR-1：.d.ts 包含核心类型声明，browser.d.ts 的 play 接受数组', () => {

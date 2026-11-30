@@ -24,7 +24,7 @@ engine is one file — so the contribution loop is short.
 | `packages/beepblips/index.html` | The demo page, and the file GitHub Pages serves. |
 | `packages/beepblips/test/*.test.js` | The `node --test` suite, one file per behaviour area. |
 | `packages/beepblips/CHANGELOG.md` | User-facing release notes; add an entry for every release. |
-| `packages/beepblips-ext/` | The fork, `@monoiar/beepblips-ext` (private 0.1.0). |
+| `packages/beepblips-ext/` | The fork, `@monoiar/beepblips-ext` (0.1.0). |
 | `packages/beepblips-ext/beepblips-ext.js` | The forked engine: phoneme-level Japanese, notation, score, Plan v2. |
 | `packages/beepblips-ext/test/*.upstream.test.js` | The upstream suite, copied verbatim; its known deviations are listed in `specs/001-beepblips-ext/decisions.md`. |
 
@@ -74,17 +74,28 @@ imperative subject. Keep a pull request to one topic.
 
 ## Releasing
 
-Releases are tag-driven and published from CI:
+Releases are tag-driven and published from CI. Both packages ship from the same
+workflow; each one is skipped when its version is already on npm.
 
-1. Bump `version` in `packages/beepblips/package.json` and add the notes to
-   `packages/beepblips/CHANGELOG.md`.
-2. Commit, then tag: `git tag -a vX.Y.Z -m "beepblips X.Y.Z"`.
+1. Bump `version` in the package's `package.json` (`packages/beepblips` or
+   `packages/beepblips-ext`) and add the notes to that package's `CHANGELOG.md`.
+2. Commit, then tag: `git tag -a vX.Y.Z -m "beepblips X.Y.Z"` (or
+   `beepblips-ext X.Y.Z` for the fork).
 3. Push the commit and the tag, then publish a GitHub release for it.
 4. Publishing the release triggers `.github/workflows/publish.yml`, which tests,
-   verifies that `index.html` is in sync, and publishes the
-   `@monoiar/beepblips` workspace with `npm publish --workspace` through npm
-   Trusted Publishing. Releases cut from tags older than that workflow need a
-   manual run from the Actions tab.
+   verifies that `index.html` is in sync, and publishes each workspace with
+   `npm publish --workspace` through npm Trusted Publishing. Releases cut from
+   tags older than that workflow need a manual run from the Actions tab.
+
+Packages must not set `"private": true`: npm then prints "Skipping workspace …
+marked as private" and exits 0 without publishing anything. The release job
+checks `npm view` before each publish, so a re-run is a no-op instead of a
+duplicate-version error.
+
+One-time setup per package on npmjs.com (package settings → Trusted Publisher →
+GitHub Actions): repository `MonoIAR/beepblips`, workflow file `publish.yml`,
+environment left blank. Scoped packages also need `publishConfig.access` set to
+`"public"` in `package.json`.
 
 ## Security
 

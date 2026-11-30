@@ -4,7 +4,7 @@ All notable changes to `@monoiar/beepblips-ext` are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] - 2026-11-30
+## [0.1.0] - 2026-12-01
 
 First release of the fork. It keeps the public surface of `@monoiar/beepblips`
 (`analyze` / `render` / `speak` / `toWav` / `defineVoice` / `mouthOf` /
@@ -28,8 +28,10 @@ First release of the fork. It keeps the public surface of `@monoiar/beepblips`
   (`~`), ties (`=`) and reading overrides (`[wa]` `[ha]` `[he]` `[e]` `[ou]`
   `[ei]`); `sing(score)` accepts a structured score with notes, beats, gain,
   glide, tie, per-note curves and rests.
-- **Pitch curves.** Events and cues carry `pitchCurve` (`[[progress, semitones], …]`),
-  and `pitchAutomation(ctx)` can generate one per syllable.
+- **Pitch curves.** `pitchAutomation(ctx)` and a score item's `curve` put a
+  `pitchCurve` (`[[progress, semitones], …]`) on the event and its cue.
+  Notation slides such as `[C4][E4]` keep the v1 shape instead: several `pitch`
+  anchors on one event, interpolated evenly.
 - **Plan v2.** `analyze()` and `sing()` emit `version: 2` with `phonemes`,
   `onset`, `pitch`, `pitchCurve`, `glide`, `tie` and `rest` events. `render()`
   still reads v1 plans and upgrades them without dropping unknown fields.
@@ -45,7 +47,18 @@ First release of the fork. It keeps the public surface of `@monoiar/beepblips`
   affricates instead of stops, and the tone/segment logic is otherwise unchanged.
 - Notation errors (`[R:-1]`, `[C4:0]`, `[C4~~]`) throw `BEEP_NOTATION` instead of
   only warning.
+- Long-vowel merging stops at whitespace: しお うみ is し / お / う / み, while
+  しおうみ is し / おう / み. Notation marks do not split a run, so `こ[ou]う`
+  still vetoes the merge.
+- A score lyric's beats are spread over every unit that takes one: がっこう
+  splits 4 ways and the 促音 is absorbed, the same way `speak()` treats it.
+- `sing()` honours `pitchAutomation` for score arrays as well.
+- An explicit `register` no longer detunes written note names: `speak` / `sing`
+  pass the same reference to `render()`, so `C4` stays 261.6 Hz.
+- CLI: an invalid option value exits 1 ("argument error") instead of 2, and the
+  browser entry's buffer cache is bounded to 64 lines per `AudioContext`.
 
 ### Notes
 
-- `0.1.0` is `private: true`: it is published to npm only after the API settles.
+- First published release. The API is `0.x`: `Plan v2` and the score format may
+  still change before `1.0.0`.

@@ -222,3 +222,15 @@ test('FR-8 拗音以外的假名照常逐字成拍：さくら', () => {
   );
   assert.deepEqual(evs.map((e) => e.phonemes.onset.symbol), ['s', 'k', 'ɾ'], '辅音是 s / k / ɾ');
 });
+
+test('長音合流只在同一假名串内：空白会断开，音名标记不会', () => {
+  assert.deepEqual(cueText('しお うみ'), ['し', 'お', 'う', 'み'],
+    '空白两侧的 お / う 是两个词，不能合成 おう');
+  assert.deepEqual(cueText('お う'), ['お', 'う'], '单独的 お 与 う 不合并');
+  assert.deepEqual(cueText('しおうみ'), ['し', 'おう', 'み'], '没有空白时仍然合流');
+  assert.deepEqual(cueText('こう'), ['こう'], '同串内的 おう 照常合流成一拍两モーラ');
+  assert.equal(syl('しお うみ').length, 4, 'しお うみ 是 4 个音节事件');
+  // 音名标记不切片段：こ[ou]う 仍在同一片段，由 [ou] 本身否决合流。
+  assert.deepEqual(cueText('こ[ou]う', {noteMarks: 'auto'}), ['こ', 'う'],
+    '[ou] 否决合流，但不改变「同一片段」的判定');
+});

@@ -91,6 +91,22 @@ test('错误路径：空文本和未知参数退出 1，写不出的路径退出
   assert.match(unwritable.stderr, /cannot write|synthesis failed/i, '应该报告写入失败');
 });
 
+test('选项值非法算参数错误：退出 1，不混进合成失败（2）', (t) => {
+  const dir = workspace(t);
+  const cases = [
+    ['--kana', 'bogus'],
+    ['--mode', 'bogus'],
+    ['--voice', 'nope'],
+    ['--rate', '10'],
+    ['--particles', 'nope'],
+  ];
+  for (const extra of cases) {
+    const out = run(['こんにちは', '-o', 'x.wav', ...extra], {cwd: dir});
+    assert.equal(out.status, 1, `${extra.join(' ')} 应该退出 1，实际 ${out.status}：${out.stderr}`);
+    assert.equal(out.stderr.includes('synthesis failed'), false, '参数错误不该报成 synthesis failed');
+  }
+});
+
 test('FR-26：--kana plain / --particles off / --singing 都能跑通', (t) => {
   const dir = workspace(t);
   const cases = [

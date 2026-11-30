@@ -131,7 +131,8 @@ test('错误退出码：参数 1，合成 2', (t) => {
   assert.equal(run([], {cwd: dir}).status, 1);
   assert.equal(run(['--plan', '--batch', 'x.csv'], {cwd: dir}).status, 1);
   const bad = run(['hi', '--voice', 'nobody', '-o', 'x.wav'], {cwd: dir});
-  assert.equal(bad.status, 2);
+  // ext: 非法的选项值算参数错误，退出 1 而不是 2（decisions.md D21）
+  assert.equal(bad.status, 1);
   assert.match(bad.stderr, /Unknown voice/);
 });
 

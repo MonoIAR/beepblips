@@ -21,11 +21,11 @@ browser, and in the bundled demo page.
 | Package | Directory | Status |
 | --- | --- | --- |
 | [`@monoiar/beepblips`](packages/beepblips) | `packages/beepblips` | Published: engine, browser playback, CLI, demo page. |
-| [`@monoiar/beepblips-ext`](packages/beepblips-ext) | `packages/beepblips-ext` | Private 0.1.0: phoneme-level Japanese consonants, singable pitch, Plan v2. |
+| [`@monoiar/beepblips-ext`](packages/beepblips-ext) | `packages/beepblips-ext` | Published: phoneme-level Japanese consonants, singable pitch, Plan v2, `sing()`. |
 
 `@monoiar/beepblips-ext` is a fork of the engine: it keeps the same public API and
-adds Japanese phoneme-level consonants and a score-driven `sing()`. It is
-`private` until its API settles; see [its README](packages/beepblips-ext/README.md).
+adds Japanese phoneme-level consonants and a score-driven `sing()`; see
+[its README](packages/beepblips-ext/README.md).
 
 ## Development
 

@@ -152,6 +152,24 @@ test('AC-3：含函数值的选项每次都重新渲染，不报错', () => {
   assert.equal(context.buffers.length, before + 2, '每次带函数值选项都应该重新渲染');
 });
 
+test('AC-3：buffer 缓存有上限，超过 64 句淘汰最久没用的', () => {
+  const context = fakeContext();
+  // 低采样率让 66 次渲染保持在毫秒级
+  const opts = {context, sampleRate: 4000};
+
+  play('あ', opts);
+  assert.equal(context.buffers.length, 1, '第一句创建 1 个 AudioBuffer');
+  play('あ', opts);
+  assert.equal(context.buffers.length, 1, '同一句第二次命中缓存');
+
+  for (let i = 0; i < 64; i += 1) play('あ' + 'い'.repeat(i + 1), opts);
+  const filled = context.buffers.length;
+  assert.equal(filled, 65, '缓存里此时有 65 个不同的句子键');
+
+  play('あ', opts);
+  assert.equal(context.buffers.length, filled + 1, '最早的那句已经被淘汰，需要重新渲染');
+});
+
 test('AC-3：browser.js 源码不导入 node: 内置模块', () => {
   const source = readFileSync(fileURLToPath(new URL('../browser.js', import.meta.url)), 'utf8');
   assert.doesNotMatch(source, /(?:from\s+|import\s*\(\s*)['"]node:/, 'browser.js 不能导入 node: 内置模块');

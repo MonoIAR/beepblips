@@ -28,7 +28,7 @@ Options:
       --tempo <n>        Syllables per second (1..30)
       --pitch <semitones>  Transpose the whole voice
       --mode <mode>      auto | text | pinyin
-      --note-marks <on>  off | auto: read marks such as あ[C4:2], [R:1], [wa] (default off)
+      --note-marks <mode> off | auto: read marks such as あ[C4:2], [R:1], [wa] (default off)
       --score <file>     Sing a score JSON array of notes (or "-" for stdin)
       --kana <mode>      natural | plain: devoicing and おう/えい merging (default natural)
       --particles <mode> auto | off: は reads wa, へ reads e at the end of a word (default auto)
@@ -89,6 +89,15 @@ const OPTIONS = {
 function fail(message, code = 1) {
   process.stderr.write(`${message}\n`);
   process.exit(code);
+}
+
+/** 选项值本身非法（声线名、采样率、枚举值……）算参数错误（1）；内容或合成失败算 2。 */
+const ARGUMENT_ERROR_CODES = new Set(['BEEP_OPTION', 'BEEP_VOICE', 'BEEP_SAMPLE_RATE', 'BEEP_NORMALIZE']);
+
+/** 按错误的来源选退出码和措辞：选项值问题不报成 synthesis failed。 */
+function failFrom(err, label) {
+  const argument = ARGUMENT_ERROR_CODES.has(err?.code);
+  fail(`${argument ? 'argument error' : label}: ${err.message}`, argument ? 1 : 2);
 }
 
 function num(raw, name, fallback) {
@@ -368,7 +377,7 @@ if (values.score !== undefined) {
   try {
     sung = sing(payload, base);
   } catch (err) {
-    fail(`synthesis failed: ${err.message}`, 2);
+    failFrom(err, 'synthesis failed');
   }
   if (planOnly) {
     process.stdout.write(`${JSON.stringify(sung.plan, null, 2)}\n`);
@@ -413,7 +422,7 @@ if (values.batch) {
     try {
       result = speak(raw, opts);
     } catch (err) {
-      fail(`row ${index + 1}: ${err.message}`, 2);
+      failFrom(err, `row ${index + 1}`);
     }
     const id = pick(row, 'id') ?? String(index + 1);
     const safe = String(id).replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || `line-${index + 1}`;
@@ -450,7 +459,7 @@ if (planOnly) {
   try {
     plan = analyze(source, base);
   } catch (err) {
-    fail(`analysis failed: ${err.message}`, 2);
+    failFrom(err, 'analysis failed');
   }
   process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
   if (values['cues-csv']) writeFileSync(values['cues-csv'], toCsv(cueRows({cues: plan.cues})));
@@ -461,7 +470,7 @@ let result;
 try {
   result = speak(source, base);
 } catch (err) {
-  fail(`synthesis failed: ${err.message}`, 2);
+  failFrom(err, 'synthesis failed');
 }
 
 if (values.cues) printCueTable(result, values.out === '-' ? process.stderr : process.stdout);

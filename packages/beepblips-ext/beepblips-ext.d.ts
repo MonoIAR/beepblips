@@ -31,7 +31,8 @@ export type BeepErrorCode =
   | 'BEEP_SAMPLE_RATE'
   | 'BEEP_NORMALIZE'
   | 'BEEP_NO_AUDIO'
-  | 'BEEP_NO_BLOB';
+  | 'BEEP_NO_BLOB'
+  | 'BEEP_EMPTY_AUDIO';
 
 export interface BeepError extends TypeError {
   code: BeepErrorCode;
@@ -108,7 +109,10 @@ export interface AnalyzeOptions {
   tempo?: number;
   mode?: Mode;
   noteMarks?: NoteMarks;
-  /** 音名解析用的 MIDI 音域；speak() 默认用声线自己的 register。 */
+  /**
+   * 音名与 pitch 的换算基准（MIDI）。speak() 默认用声线自己的 register，
+   * 并把同一个值传给 render()，所以写死的音名在任何声线上都保持绝对音高。
+   */
   register?: number;
   language?: Language | (string & {});
   readNumbers?: boolean;
@@ -141,6 +145,11 @@ export interface RenderOptions {
   cues?: boolean;
   /** 峰值归一化：true 对齐到 0.98，数字表示目标峰值。 */
   normalize?: Normalize;
+  /**
+   * plan 里 pitch 值的换算基准（MIDI）；不填时用声线的 register。
+   * speak() / sing() 会自动填上，单独调用 render() 时一般不用给。
+   */
+  register?: number;
 }
 
 export interface SpeakOptions extends AnalyzeOptions, RenderOptions {}
@@ -301,7 +310,10 @@ export interface SpeakResult extends RenderResult {
 
 /** sing() 的一个音符。 */
 export interface ScoreNote {
-  /** 歌词；可多モーラ，时值按モーラ数均分。 */
+  /**
+   * 歌词。拍数按「占一拍的单元」均分：きょう 是 2 个单元，
+   * がっこう 是 が / っ / こ / う 共 4 个（っ 占一拍并被后一辅音吸收）。
+   */
   text?: string;
   /** 音名，如 'C4'；与 notes 互斥。 */
   note?: string;

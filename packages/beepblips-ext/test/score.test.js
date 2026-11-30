@@ -110,3 +110,54 @@ test('全是休止的乐谱：时长正确、采样全为 0（FR-16）', () => {
   assert.ok(out.samples.length > 0, '全休止仍然渲染出与时长等长的缓冲区');
   assert.ok(out.samples.every((value) => value === 0), '没有发声事件时每个采样都必须是 0');
 });
+
+test('乐谱里的促音占一拍：がっこう 四拍四个单元（FR-16）', () => {
+  const out = sing([{text: 'がっこう', note: 'C4', beats: 4}], {tempo: 4});
+  assert.deepEqual(kinds(out.plan), ['syl', 'pause', 'syl', 'syl'],
+    'が / っ / こ / う 各占一拍，促音是 pause 事件');
+  const hold = out.plan.events[1];
+  assert.equal(hold.reason, 'っ', '占位的是促音本身');
+  assert.equal(hold.absorbed, true, '后接塞音 こ，促音被吸收，渲染时不留空白');
+  for (const ev of out.plan.events) {
+    assert.ok(Math.abs((ev.t1 - ev.t0) - 0.25) <= EPS,
+      'tempo 4 下每拍 0.25 s，实际 ' + (ev.t1 - ev.t0));
+  }
+  assert.deepEqual(out.cues.map((cue) => cue.text), ['が', 'こ', 'う'], '促音不产生 cue');
+  assert.ok(Math.abs(out.plan.duration - (0.06 + 1)) <= EPS,
+    '四拍在 tempo 4 下共 1 s，plan.duration 应为 1.06，实际 ' + out.plan.duration);
+});
+
+test('sing(数组) 也跑 pitchAutomation，乐谱里写死的 curve 优先（FR-19）', () => {
+  const seen = [];
+  const auto = (context) => {
+    seen.push(context.text);
+    return [[0, 0], [1, 2]];
+  };
+  const out = sing([{text: 'あい', note: 'C4', beats: 2}], {tempo: 2, pitchAutomation: auto});
+  assert.deepEqual(seen, ['あ', 'い'], '每个音节回调一次');
+  assert.deepEqual(syllables(out.plan).map((ev) => ev.pitchCurve),
+    [[[0, 0], [1, 2]], [[0, 0], [1, 2]]], '回调结果写进事件的 pitchCurve');
+  assert.deepEqual(out.plan.cues.map((cue) => cue.curve),
+    [[[0, 0], [1, 2]], [[0, 0], [1, 2]]], 'cue 同步带上曲线');
+  assert.deepEqual(out.cues.map((cue) => cue.pitch), [0, 0], 'cue.pitch 是曲线的起点');
+
+  const fixed = sing([{text: 'あ', note: 'C4', curve: [[0, 5], [1, 5]]}], {tempo: 2, pitchAutomation: auto});
+  assert.deepEqual(syllables(fixed.plan)[0].pitchCurve, [[0, 5], [1, 5]],
+    '乐谱里写死的 curve 不被 pitchAutomation 覆盖');
+
+  assert.throws(() => sing([note('あ', 'C4', 1)], {tempo: 2, pitchAutomation: 'nope'}),
+    (err) => err instanceof TypeError && err.code === 'BEEP_OPTION',
+    'pitchAutomation 不是函数时抛 BEEP_OPTION');
+});
+
+test('显式 register 不会让音名跑调：C4 还是 60（FR-15）', () => {
+  assert.equal(speak('あ[C4]', {noteMarks: 'auto'}).cues[0].midi, 60, '默认声线把 C4 唱成 60');
+  assert.equal(speak('あ[C4]', {noteMarks: 'auto', voice: 'warm'}).cues[0].midi, 60,
+    '换声线不改音名的绝对音高');
+  assert.equal(speak('あ[C4]', {noteMarks: 'auto', register: 60}).cues[0].midi, 60,
+    'speak 显式给 register: 60 时 C4 仍然是 60');
+  assert.equal(sing([note('あ', 'C4', 1)], {tempo: 2, register: 60}).cues[0].midi, 60,
+    'sing 显式给 register: 60 时 C4 仍然是 60');
+  assert.equal(sing([note('あ', 'C4', 1)], {tempo: 2, register: 48}).cues[0].midi, 60,
+    'register 只是换算基准，不改变音名对应的绝对音高');
+});

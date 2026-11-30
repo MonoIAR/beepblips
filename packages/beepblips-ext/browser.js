@@ -14,6 +14,19 @@ const PLAYBACK_KEYS = new Set(['context', 'destination', 'volume', 'when', 'offs
 
 let sharedContext = null;
 const bufferCache = new WeakMap(); // AudioContext -> Map(key -> AudioBuffer)
+/** 每个 AudioContext 最多缓存这么多句；再往里塞就淘汰最久没用的那条。 */
+const MAX_CACHED_BUFFERS = 64;
+
+/** 写缓存并按 LRU 淘汰：Map 的插入顺序就是使用顺序。 */
+function remember(map, key, buffer) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, buffer);
+  while (map.size > MAX_CACHED_BUFFERS) {
+    const oldest = map.keys().next();
+    if (oldest.done) break;
+    map.delete(oldest.value);
+  }
+}
 
 /** 延迟创建共享 AudioContext；不要在 import 时就建，会撞上自动播放策略。 */
 function defaultContext() {
@@ -206,12 +219,16 @@ function bufferFor(context, text, opts) {
       bufferCache.set(context, map);
     }
     const hit = map.get(key);
-    if (hit) return hit;
+    if (hit) {
+      // 命中即刷新使用顺序，常用的句子不会被长对白挤掉
+      remember(map, key, hit);
+      return hit;
+    }
   }
   const result = typeof text === 'string' ? speak(text, opts) : sing(text, opts);
   if (!result.samples.length) return null;
   const buffer = toAudioBuffer(context, result.samples, result.sampleRate);
-  if (map) map.set(key, buffer);
+  if (map) remember(map, key, buffer);
   return buffer;
 }
 

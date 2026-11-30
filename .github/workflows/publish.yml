@@ -6,7 +6,12 @@ name: Publish to npm
 #
 # One-time setup on npmjs.com, package settings → Trusted Publisher → GitHub
 # Actions: repository MonoIAR/beepblips, workflow file publish.yml, environment
-# left blank. Until that trust exists, the Publish step is rejected by npm.
+# left blank. Each published package needs its own entry, so
+# @monoiar/beepblips-ext must be configured separately from @monoiar/beepblips.
+# Until that trust exists, that package's Publish step is rejected by npm.
+#
+# Each package is skipped when its version is already on npm, so a release only
+# for one workspace (or a manual re-run) leaves the other one alone.
 #
 # A release whose tag predates this file (v0.1.0, v0.2.0) cannot trigger the
 # workflow; run it by hand from the Actions tab for those.
@@ -56,6 +61,19 @@ jobs:
             echo "@monoiar/beepblips@$version is already on npm; nothing to publish."
           fi
 
-      - name: Publish
+      - name: Publish @monoiar/beepblips
         if: steps.published.outputs.skip != 'true'
         run: npm publish --workspace @monoiar/beepblips --provenance --access public
+
+      - name: Check whether this version of beepblips-ext is already published
+        id: published-ext
+        run: |
+          version="$(node -p "require('./packages/beepblips-ext/package.json').version")"
+          if npm view "@monoiar/beepblips-ext@$version" version > /dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "@monoiar/beepblips-ext@$version is already on npm; nothing to publish."
+          fi
+
+      - name: Publish @monoiar/beepblips-ext
+        if: steps.published-ext.outputs.skip != 'true'
+        run: npm publish --workspace @monoiar/beepblips-ext --provenance --access public

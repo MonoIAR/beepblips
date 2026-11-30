@@ -16,8 +16,8 @@ What the fork adds:
 - **Singable pitch.** Bracket notation gains rests, glide-in and ties; `sing()`
   takes a structured score; every event can carry a per-instant pitch curve.
 
-> **Status:** `0.1.0`, `private: true`. The package is usable from this
-> repository today; it is published to npm only once the API settles.
+> **Status:** `0.1.0`, the first public release. The engine and the plan format
+> may still change before `1.0.0`; everything below describes `0.1.0`.
 
 ## Install
 
@@ -25,11 +25,9 @@ What the fork adds:
 npm install @monoiar/beepblips-ext
 ```
 
-The package is `private` for now: the command above only works once it is
-published. Until then, clone the repository and use it as a workspace
-(`npm install` at the root links `packages/beepblips-ext` as
-`@monoiar/beepblips-ext`), or copy `beepblips-ext.js` next to your code — it is
-one self-contained ES module.
+Or copy `beepblips-ext.js` next to your code — it is one self-contained ES
+module with no imports. Working in this repository instead? `npm install` at the
+root links `packages/beepblips-ext` as `@monoiar/beepblips-ext`.
 
 Node.js 22 or newer. There are no runtime dependencies.
 
@@ -82,7 +80,7 @@ Same shape as `@monoiar/beepblips`, plus `sing`:
 | `mode` | `'auto'` | analyze / speak | `'auto'`, `'text'` or `'pinyin'`. |
 | `language` | `'auto'` | analyze / speak | Only affects number reading. |
 | `noteMarks` | `'off'` | analyze / speak | `'auto'` parses `[C4]`, `[R]`, `[wa]`. `sing()` always parses. |
-| `register` | the voice's `register` | analyze / speak / sing | MIDI note that written note names are relative to. |
+| `register` | the voice's `register` | analyze / speak / sing | MIDI reference for written note names and `pitch`. It only sets the conversion base: `C4` is 261.6 Hz whatever value you give. |
 | `readNumbers` / `readAcronyms` | `true` | analyze / speak | Unchanged from upstream. |
 | `granularity` | `'syllable'` | analyze / speak | `'char'` speaks Latin words letter by letter. |
 | `pauseScale` / `maxDuration` / `targetDuration` | `1` / `600` / `null` | analyze / speak | Unchanged from upstream. |
@@ -90,7 +88,7 @@ Same shape as `@monoiar/beepblips`, plus `sing`:
 | `kana` | `'natural'` | analyze / speak / sing | `'natural'`: devoicing + おう/えい merging. `'plain'`: literal readings. |
 | `particles` | `'auto'` | analyze / speak / sing | `'auto'`: は reads *wa*, へ reads *e* at the end of a word. |
 | `singing` | `false` (`true` inside `sing()`) | speak / sing | Turns off devoicing and long-vowel merging. |
-| `pitchAutomation` | `null` | analyze / speak / sing | `(ctx) => PitchPoint[] \| null`, called once per syllable. |
+| `pitchAutomation` | `null` | analyze / speak / sing | `(ctx) => PitchPoint[] \| null`, called once per syllable. A `curve` written in a score item wins over it. |
 | `voice` / `pitch` / `reverb` / `sampleRate` / `seed` / `cues` / `normalize` | as upstream | render / speak / sing | Unchanged from upstream. |
 
 ```js
@@ -237,10 +235,12 @@ Rules:
 - `note` and `notes` are mutually exclusive and one of them is required.
 - `beats` defaults to 1, must be in `(0, 32]`. `gain` defaults to 1.
 - A rest item is exactly `{rest: beats}`; it may not carry a lyric or a pitch.
-- A lyric with several morae (きょう, がっこう) splits the item's beats evenly.
+- A lyric splits the item's beats evenly across the units that take a beat:
+  きょう is 2 (きょ / う), がっこう is 4 (が / っ / こ / う). The 促音 takes its beat
+  and is absorbed by the next consonant, exactly as in `speak()`.
 - The timeline starts at 0.06 s, like `speak()`.
 - No intonation is applied: pitch comes only from the note names, `curve`,
-  `glide` and `tie`.
+  `glide`, `tie` and `pitchAutomation`.
 - Unknown fields, missing pitch, an unreadable note name or a bad `beats`
   throw `BEEP_SCORE`.
 - `sing('あ[C4]')` is the same as `speak('あ[C4]', {noteMarks: 'auto', singing: true})`,
@@ -295,6 +295,10 @@ write failure.
 | `BEEP_PITCH` | A pitch curve or `pitchAutomation` result with non-finite values. |
 | `BEEP_VOICE` / `BEEP_OPTION` / `BEEP_CONTOURS` / `BEEP_SAMPLE_RATE` / `BEEP_NORMALIZE` | Same as upstream. |
 
+The browser entry has three more: `BEEP_NO_AUDIO` (no `AudioContext` and none
+passed in), `BEEP_NO_BLOB` (`URL.createObjectURL` is unavailable) and
+`BEEP_EMPTY_AUDIO` (`toAudioBuffer` got an empty buffer).
+
 Recoverable problems (an unreadable note name, a stray ゛, a `ー` with nothing
 before it) go into `plan.warnings` instead.
 
@@ -313,6 +317,9 @@ before it) go into `plan.warnings` instead.
 - **No vibrato per note, no ornaments.** Trills, mordents and per-note vibrato
   are out of scope for this release.
 - **Mono, offline.** One channel, rendered in one pass; no streaming.
+- **The browser cache is bounded.** `play()` keeps up to 64 rendered lines per
+  `AudioContext` (least-recently-used eviction). A long game will re-render
+  lines that fell out of the cache.
 - **Synthesis, not a voice.** The ceiling is "clearly articulated synthetic
   Japanese", not a human recording.
 

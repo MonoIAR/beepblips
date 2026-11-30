@@ -1058,7 +1058,7 @@ const NASAL_TARGETS = Object.freeze({
   n: [280, 1600, 2400],
   'ɲ': [280, 2200, 2800],
   'ŋ': [280, 2000, 2300],
-  // ɴ 用 m 的 locus 再降 100 Hz（plan.md §4.4）
+  // ɴ 用 m 的 locus 再降 100 Hz（见 specs/001-beepblips-ext/decisions.md）。
   'ɴ': [280, 800, 1100],
 });
 
@@ -1314,14 +1314,16 @@ const READING_MAP = Object.freeze({
 
 /**
  * おう → oː、えい → eː（同一假名串内）：把后一拍并进前一拍并把 moras 加 1。
- * 只在 kana: 'natural' 且不在歌唱档时执行；[ou] / [ei] 可以逐处关掉。
+ * 「同一假名串」按空白分隔的片段算（chunk），所以「しお うみ」不会被读成 *shioumi*；
+ * 音名标记（[ou] / [C4]）不切片段。只在 kana: 'natural' 且不在歌唱档时执行；
+ * [ou] / [ei] 可以逐处关掉。
  */
 function mergeLongVowels(list, sf) {
   const out = [];
   for (const cur of list) {
     const prev = out[out.length - 1];
     const pairable = prev && prev.mora && !prev.pause && cur.mora && !cur.pause
-      && !cur.small && !cur.forced;
+      && !cur.small && !cur.forced && cur.chunk === prev.chunk;
     if (pairable) {
       const bare = cur.c === null;
       const pair = bare && ((prev.v === 'o' && cur.v === 'u') || (prev.v === 'e' && cur.v === 'i'));
@@ -1672,9 +1674,14 @@ function textSyllables(text, sf, baseOffset = 0) {
   let last = null;
   // 串首的 [R:1] 是前置休止，先攒着，等第一个有声音节再挂上去
   let pendingRest = 0;
+  // 空白分出的片段编号：長音合流只在一个片段内发生（音名标记不算片段边界）。
+  let chunk = 0;
+  let prevTokEnd = 0;
   for (const tok of tokenize(text)) {
     const start = baseOffset + (tok.index ?? 0);
     const end = start + tok.text.length;
+    if (tok.index > prevTokEnd && /\s/u.test(text.slice(prevTokEnd, tok.index))) chunk += 1;
+    prevTokEnd = tok.index + tok.text.length;
     if (tok.type === 'note') {
       const marks = readMarks(tok.text, sf);
       if (!marks.length) continue;
@@ -1695,6 +1702,7 @@ function textSyllables(text, sf, baseOffset = 0) {
       // 注意别改写成 list = ...：那会把整串数字并成一个 wordId，字间停顿会跟着变。
       const words = textSyllables(spellNumber(tok.text, sf.language), sf);
       markSpan(words, start, end);
+      for (const syl of words) syl.chunk = chunk;
       if (words.length) last = words.find((syl) => !syl.pause) ?? last;
       for (const syl of words) out.push(syl);
       continue;
@@ -1735,6 +1743,7 @@ function textSyllables(text, sf, baseOffset = 0) {
     const wordId = sf.word++;
     for (const syl of list) {
       syl.wordId = wordId;
+      syl.chunk = chunk;
       out.push(syl);
     }
   }
@@ -1934,7 +1943,7 @@ function buildPlan(sentences, src, sf, opts) {
         }
         const pos = (done + k + 0.5) / total;
         const accent = syl.stress ? c.accent
-          : (k === n - 2 && n >= 2 && syl.kind === 'cjk' && clause.syllables[k].kind === 'cjk') ? c.cjkAccent : 0;
+          : (k === n - 2 && n >= 2 && syl.kind === 'cjk') ? c.cjkAccent : 0;
         const shape = syl.tone !== null && syl.tone !== undefined ? TONE_SHAPES[syl.tone] ?? [0, 0] : [0, 0];
         const termKind = sentenceLast ? sentence.kind : clauseLast ? 'comma' : null;
         const decl = lerp(c.decline[0], c.decline[1], pos);
@@ -2185,6 +2194,10 @@ function buildScorePlan(score, opts, register, tempo) {
   if (!Array.isArray(score)) throw error('BEEP_SCORE', 'sing() needs an array of score items or a string');
   const base = 1 / tempo;
   const maxDuration = opts.maxDuration ?? 600;
+  const automation = opts.pitchAutomation ?? null;
+  if (automation !== null && typeof automation !== 'function') {
+    throw error('BEEP_OPTION', 'pitchAutomation must be a function or omitted');
+  }
   const sf = {
     mode: 'text',
     outputMode: 'score',
@@ -2277,19 +2290,33 @@ function buildScorePlan(score, opts, register, tempo) {
     const curve = 'curve' in item ? normalizeCurve(item.curve, 'score[' + index + '].curve') : null;
     const lyric = 'text' in item && item.text != null ? String(item.text) : '';
     text += lyric;
-    let syls = [];
+    // 促音 / ・ 留在 units 里占一拍，由后一辅音吸收（与 speak() 同一套规则）；
+    // 拍数按「有一拍的单元」均分，所以 がっこう 的 4 拍是 が / っ / こ / う。
+    let units = [];
     if (lyric) {
       const list = textSyllables(lyric, sf);
       finalizeClause(list, sf);
-      syls = list.filter((syl) => !syl.pause);
+      units = list;
     }
-    if (!syls.length) syls = [bareSyllable()];
-    const step = (beats * base) / syls.length;
+    if (!units.some((syl) => !syl.pause)) units = [bareSyllable()];
+    const step = (beats * base) / units.length;
+    const lastReal = units.reduce((last, syl, i) => (syl.pause ? last : i), -1);
     const glideSec = item.glide === true ? DEFAULT_GLIDE : isNum(item.glide) ? Math.max(0, item.glide) : 0;
     const tied = item.tie === true && lastSyl !== null && Math.abs(t - lastSyl.t1) < 1e-9;
-    for (let j = 0; j < syls.length; j += 1) {
-      const syl = syls[j];
+    for (let j = 0; j < units.length; j += 1) {
+      const syl = units[j];
       const t0 = t + j * step;
+      if (syl.pause) {
+        events.push({
+          kind: 'pause',
+          t0,
+          t1: t0 + step,
+          reason: syl.text,
+          after: 'mora',
+          ...(syl.absorbed === true ? {absorbed: true} : {}),
+        });
+        continue;
+      }
       const event = {
         kind: 'syl',
         t0,
@@ -2312,18 +2339,37 @@ function buildScorePlan(score, opts, register, tempo) {
         kindOf: syl.kind,
         phraseId: index,
         terminal: false,
-        finalSyl: j === syls.length - 1,
+        finalSyl: j === lastReal,
         ...(syl.kind === 'kana' ? {moras: syl.moras, nasalOnly: syl.nasalOnly} : {}),
         notes: pitches.slice(),
       };
+      // 乐谱里写死的 curve 优先；没写时再问 pitchAutomation（与 speak() 同一套回调）。
+      let cuePitch = event.pitchCurve ? event.pitchCurve[0][1] : event.pitch[0];
+      if (automation && !curve) {
+        const result = automation({
+          index: cues.length,
+          text: syl.text,
+          vowel: syl.vowels[0],
+          kindOf: syl.kind,
+          syllable: event,
+          terminal: false,
+          finalSyl: j === lastReal,
+        });
+        if (result != null) {
+          const auto = normalizeCurve(result, 'pitchAutomation');
+          if (!auto) throw error('BEEP_PITCH', 'pitchAutomation returned an empty curve');
+          event.pitchCurve = auto;
+          cuePitch = auto[0][1];
+        }
+      }
       events.push(event);
       cues.push({
         i: cues.length,
         text: syl.text,
         t0,
         t1: t0 + step,
-        pitch: curve ? curve[0][1] : event.pitch[0],
-        ...(curve ? {curve: curve.map((point) => [point[0], point[1]])} : {}),
+        pitch: cuePitch,
+        ...(event.pitchCurve ? {curve: event.pitchCurve.map((point) => [point[0], point[1]])} : {}),
         note: noteName(pitches[0]),
         vowel: syl.vowels[0],
         onset: syl.onset.type,
@@ -2375,7 +2421,7 @@ export function sing(score, opts = {}) {
       scoreMode: true,
     })
     : buildScorePlan(score, opts, register, tempo);
-  const out = render(plan, {...opts, voice});
+  const out = render(plan, {...opts, voice, register});
   return {...out, plan};
 }
 
@@ -2632,11 +2678,6 @@ function resolveNormalize(value) {
   return target;
 }
 
-/**
- * 把 Plan 渲染成采样。
- * @param {object} plan analyze() 的返回值（也可以是手写的、同结构的对象）
- * @param {object} [opts] voice / sampleRate / seed / reverb / pitch / cues / normalize
- */
 /** 前一个有声事件的末尾音高；中间隔着休止/促音就不滑音。 */
 function lastPitchOf(events, index) {
   for (let i = index - 1; i >= 0; i -= 1) {
@@ -2650,7 +2691,7 @@ function lastPitchOf(events, index) {
 /**
  * 把 Plan 渲染成采样。
  * @param {object} plan analyze() / sing() 的返回值（v1 与 v2 都接受）
- * @param {object} [opts] voice / sampleRate / seed / reverb / pitch / cues / normalize
+ * @param {object} [opts] voice / sampleRate / seed / reverb / pitch / cues / normalize / register
  */
 export function render(plan, opts = {}) {
   const source = normalizePlan(plan);
@@ -2662,13 +2703,16 @@ export function render(plan, opts = {}) {
   const transpose = Number(opts.pitch ?? 0);
   if (!Number.isFinite(transpose)) throw error('BEEP_PITCH', 'pitch must be a finite number of semitones');
   const normalizeTarget = resolveNormalize(opts.normalize);
+  // plan 里的 pitch 是相对半音，基准由调用方给（speak / sing 填自己的 register）。
+  // 不填时退回声线的音域，换声线渲染就整体平移。
+  const register = isNum(opts.register) ? opts.register : voice.register;
   const seed = Number(opts.seed ?? 0) | 0;
   const reverbMix = clamp(Number(opts.reverb ?? voice.reverb ?? 0) || 0, 0, 1);
   const cues = opts.cues === false || !Array.isArray(source.cues)
     ? []
     : source.cues.map((c) => ({
       ...c,
-      midi: voice.register + transpose + (isNum(c.pitch) ? c.pitch : 0),
+      midi: register + transpose + (isNum(c.pitch) ? c.pitch : 0),
     }));
 
   if (!(source.duration > 0) || !source.events.length) {
@@ -2761,7 +2805,7 @@ export function render(plan, opts = {}) {
         const ramp = clamp((at - pStart - voice.vibrato.onset) / 0.15, 0, 1);
         vib = Math.sin(TAU * vibratoRate * at) * vibratoDepth * ramp * vibratoScale;
       }
-      const f = clamp(mtof(voice.register + transpose + rel + jitter) * (1 + vib), 20, sr * 0.45);
+      const f = clamp(mtof(register + transpose + rel + jitter) * (1 + vib), 20, sr * 0.45);
 
       // onset 状态机：闭口 → 爆破 → 送气/摩擦 → 元音；鼻音/闪音/半元音直接过渡（FR-22）
       let gate = 1;
@@ -2885,14 +2929,16 @@ export function render(plan, opts = {}) {
  */
 export function speak(text, opts = {}) {
   const voice = resolveVoice(opts.voice);
+  // 音名按这个 register 换算：C4 在 reso、warm 上都发 261.6 Hz。
+  // 渲染必须用同一个基准，否则显式传进来的 register 会让音名跑调。
+  const register = opts.register ?? voice.register;
   const plan = analyze(text, {
     ...opts,
-    // 音名按这条声线的音域换算：C4 在 reso、warm 上都发 261.6 Hz
-    register: opts.register ?? voice.register,
+    register,
     tempo: opts.tempo ?? voice.tempo,
     contours: resolveContours(opts.contours, voice.contours),
   });
-  const out = render(plan, {...opts, voice});
+  const out = render(plan, {...opts, voice, register});
   return {...out, plan};
 }
 
