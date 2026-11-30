@@ -11,7 +11,7 @@
 
 beepblips（或者你喜欢的话：`beepblips.js`）把一句话变成动森、蔚蓝里那种“哔哔啵啵”的说话声。没有录音采样，也没有神经网络：一条锯齿波过三个共振峰滤波器，每个音节发一声，标点决定旋律上扬、下落还是拖长。引擎是约 73 KiB 的纯 JavaScript，不做任何 I/O，所以同一份文件能跑在 Node、浏览器和自带的演示页里。1.0 版新增 TypeScript 类型声明、可选的浏览器播放入口、用于对话高亮的源文本索引、精确时长适配、十条预设声线和批量 CLI。
 
-![beepblips 演示页](https://raw.githubusercontent.com/MonoIAR/beepblips/main/docs/demo.png)
+![beepblips 演示页](https://raw.githubusercontent.com/MonoIAR/beepblips/main/packages/beepblips/docs/demo.png)
 
 ## 支持的语言
 
@@ -682,6 +682,8 @@ node build.mjs           # 把引擎内联进 index.html
 node build.mjs --check   # 检查演示页是否与引擎同步（CI 用）
 ```
 
+在仓库根目录，同样的命令可以通过 workspace 脚本执行：`npm test`、`npm run build`、`npm run check` 会分发到每个 package。
+
 覆盖范围：归一化和分句、拉丁词切音节、数字读法（英/中/日）、拼音解析、假名モーラ解析（促音、长音、拗音、拨音、均匀节奏）、音名标记（跨声线的绝对音高、滑音、长度和力度、贴到假名/拼音/词/数字、无效标记 warnings）、源文本索引、发声粒度、时长适配、峰值归一化、错误码、语调轮廓、哈希去相关、渲染的有限性 / 峰值 / 直流偏移、手写 plan 的音高准确度、混响尾、WAV 头字段、浏览器播放层（用假 AudioContext）、CLI（单条、stdin/stdout、批量、CSV、退出码）、构建同步、演示页 DOM 引用，以及在最小 DOM 里跑一遍演示脚本的冒烟测试。
 
 ## 限制
@@ -699,7 +701,7 @@ node build.mjs --check   # 检查演示页是否与引擎同步（CI 用）
 
 ## 参与贡献
 
-欢迎提 issue 和 PR：[CONTRIBUTING.md](../CONTRIBUTING.md) 介绍了开发流程和代码风格；安全问题请按 [SECURITY.md](../SECURITY.md) 所述私下报告。
+欢迎提 issue 和 PR：[CONTRIBUTING.md](../../../CONTRIBUTING.md) 介绍了开发流程和代码风格；安全问题请按 [SECURITY.md](../../../SECURITY.md) 所述私下报告。
 
 ## 许可证
 

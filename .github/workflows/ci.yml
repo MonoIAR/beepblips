@@ -33,8 +33,11 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
+      - name: Install the workspaces
+        run: npm ci
+
       - name: Check that index.html matches beepblips.js
-        run: node build.mjs --check
+        run: npm run check
 
       - name: Run the test suite
         run: npm test

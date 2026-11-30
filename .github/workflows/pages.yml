@@ -36,8 +36,11 @@ jobs:
         with:
           node-version: 24
 
+      - name: Install the workspaces
+        run: npm ci
+
       - name: Check that index.html matches beepblips.js
-        run: node build.mjs --check
+        run: npm run check
 
       - name: Run the test suite
         run: npm test
@@ -45,7 +48,7 @@ jobs:
       - name: Assemble the site
         run: |
           mkdir -p _site
-          cp index.html _site/
+          cp packages/beepblips/index.html _site/
 
       - name: Configure Pages
         uses: actions/configure-pages@v6

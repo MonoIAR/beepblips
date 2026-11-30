@@ -1,68 +1,19 @@
 {
-  "name": "@monoiar/beepblips",
-  "version": "1.0.1",
-  "description": "Bleep synthesizer in one file.",
-  "author": "MIAR STAFF",
-  "homepage": "https://monoiar.github.io/beepblips/",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/MonoIAR/beepblips.git"
-  },
-  "bugs": {
-    "url": "https://github.com/MonoIAR/beepblips/issues"
-  },
-  "publishConfig": {
-    "access": "public"
-  },
+  "name": "beepblips-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Monorepo for the beepblips packages.",
   "type": "module",
-  "sideEffects": false,
-  "main": "./beepblips.js",
-  "types": "./beepblips.d.ts",
-  "exports": {
-    ".": {
-      "types": "./beepblips.d.ts",
-      "default": "./beepblips.js"
-    },
-    "./browser": {
-      "types": "./browser.d.ts",
-      "default": "./browser.js"
-    },
-    "./package.json": "./package.json"
-  },
-  "bin": {
-    "beepblips": "cli.mjs"
-  },
-  "files": [
-    "beepblips.js",
-    "beepblips.d.ts",
-    "browser.js",
-    "browser.d.ts",
-    "cli.mjs",
-    "index.html",
-    "build.mjs",
-    "README.md",
-    "CHANGELOG.md",
-    "LICENSE"
+  "workspaces": [
+    "packages/*"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test",
-    "build": "node build.mjs",
-    "check": "node build.mjs --check",
-    "prepublishOnly": "npm test && node build.mjs --check"
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "check": "npm run check --workspaces --if-present"
   },
-  "keywords": [
-    "speech",
-    "synthesis",
-    "speech-synthesis",
-    "tts",
-    "formant",
-    "bleep",
-    "wav",
-    "audio",
-    "game-development"
-  ],
   "license": "MIT"
 }

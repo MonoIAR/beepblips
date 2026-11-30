@@ -38,8 +38,11 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
 
+      - name: Install the workspaces
+        run: npm ci
+
       - name: Check that index.html matches beepblips.js
-        run: node build.mjs --check
+        run: npm run check
 
       - name: Run the test suite
         run: npm test
@@ -47,7 +50,7 @@ jobs:
       - name: Check whether this version is already published
         id: published
         run: |
-          version="$(node -p "require('./package.json').version")"
+          version="$(node -p "require('./packages/beepblips/package.json').version")"
           if npm view "@monoiar/beepblips@$version" version > /dev/null 2>&1; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "@monoiar/beepblips@$version is already on npm; nothing to publish."
@@ -55,4 +58,4 @@ jobs:
 
       - name: Publish
         if: steps.published.outputs.skip != 'true'
-        run: npm publish --provenance --access public
+        run: npm publish --workspace @monoiar/beepblips --provenance --access public
