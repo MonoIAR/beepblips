@@ -4,6 +4,15 @@ All notable changes to beepblips are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/).
 
+## [1.0.1] — 2026-11-30
+
+### Changed
+
+- The default voice is now `reso` (レソ), renamed from `bibi`. The preset
+  itself is unchanged, down to the samples it renders; `'bibi'` now throws
+  `BEEP_VOICE` like any other unknown voice name, and `defineVoice()` uses
+  `reso` as its base.
+
 ## [1.0.0] — 2026-11-22
 
 The first stable release. The `Plan` shape is now a public contract:
