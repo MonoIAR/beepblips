@@ -321,7 +321,7 @@ function printCueTable(result, stream = process.stdout) {
 
 function summary(result, voice) {
   const seconds = result.samples.length / result.sampleRate;
-  return `${seconds.toFixed(2)}s, ${result.cues.length} syllables, ${result.plan.text.length} chars, voice ${voice ?? 'bibi'}`;
+  return `${seconds.toFixed(2)}s, ${result.cues.length} syllables, ${result.plan.text.length} chars, voice ${voice ?? 'reso'}`;
 }
 
 function warnPlan(plan) {
@@ -367,7 +367,7 @@ if (values.batch) {
       fail(`row ${index + 1}: cannot write ${path}: ${err.message}`, 2);
     }
     manifest.push({
-      id, out: path, text: raw, voice: opts.voice ?? 'bibi',
+      id, out: path, text: raw, voice: opts.voice ?? 'reso',
       duration: result.duration, sampleRate: result.sampleRate,
       syllables: result.cues.length, truncated: result.plan.truncated,
       warnings: result.plan.warnings,

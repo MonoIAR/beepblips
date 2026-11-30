@@ -84,7 +84,7 @@ import {speak} from '@monoiar/beepblips';
 import {writeFileSync} from 'node:fs';
 import {speak, toWav} from './beepblips.js';
 
-const {samples, sampleRate, duration, cues} = speak('Hello! Is this thing on?', {voice: 'bibi'});
+const {samples, sampleRate, duration, cues} = speak('Hello! Is this thing on?', {voice: 'reso'});
 
 writeFileSync('hello.wav', toWav(samples, sampleRate));
 console.log(`${duration.toFixed(2)}s, ${cues.length} syllables`);
@@ -97,7 +97,7 @@ import {play} from '@monoiar/beepblips/browser';
 
 // 放进 click 处理函数，AudioContext 才能 resume
 document.querySelector('#hello').addEventListener('click', () => {
-  play('Hello!', {voice: 'bibi', volume: 0.8});
+  play('Hello!', {voice: 'reso', volume: 0.8});
 });
 ```
 
@@ -109,7 +109,7 @@ document.querySelector('#hello').addEventListener('click', () => {
 import {speak} from '@monoiar/beepblips';
 
 const ctx = new AudioContext();
-const {samples, sampleRate} = speak('Hello!', {voice: 'bibi'});
+const {samples, sampleRate} = speak('Hello!', {voice: 'reso'});
 
 const buffer = ctx.createBuffer(1, samples.length, sampleRate);
 buffer.copyToChannel(samples, 0);
@@ -151,12 +151,12 @@ source.start();
 
 | 选项 | 默认值 | 可接受的值 | 阶段 |
 | --- | --- | --- | --- |
-| `voice` | `'bibi'` | 预设名或声线对象 | analyze¹, render |
+| `voice` | `'reso'` | 预设名或声线对象 | analyze¹, render |
 | `tempo` | 声线自带的 `tempo`（7） | 每秒音节数的有限数值，夹在 1–30 | analyze |
 | `pitch` | `0` | 半音移调，任意有限数值 | render |
 | `mode` | `'auto'` | `'auto'`、`'text'`、`'pinyin'` | analyze |
 | `noteMarks` | `'off'` | `'off'`、`'auto'` —— 读取文本里的 `[C4]` 音名 | analyze |
-| `register` | `74`（bibi 的） | 0–127 的 MIDI 音高；音名据此解析 | analyze² |
+| `register` | `74`（reso 的） | 0–127 的 MIDI 音高；音名据此解析 | analyze² |
 | `language` | `'auto'` | `'auto'`、`'zh'`、`'en'`、`'ja'` —— 只影响数字读法 | analyze |
 | `readNumbers` | `true` | 布尔值：数字读成词，还是每位发一声 | analyze |
 | `readAcronyms` | `true` | 布尔值：把 2–5 个字母的全大写词按字母名读 | analyze |
@@ -298,7 +298,7 @@ function frame(t) {
 
 16 位 PCM，单声道，44 字节头。采样夹到 ±1，非有限值变静音，所以永远不会生成损坏文件。
 
-### `defineVoice(overrides, base = 'bibi') → Voice`
+### `defineVoice(overrides, base = 'reso') → Voice`
 
 把 overrides 深合并到预设上，再校验数值字段。嵌套对象是合并而不是替换，所以 `{vibrato: {depth: 0.02}}` 会保留预设的速率和起始时间。
 
@@ -362,7 +362,7 @@ dialogue.play('Second line.');   // 第一句结束后才开始
 ```ts
 import {speak, type Plan, type Voice} from '@monoiar/beepblips';
 
-const {plan} = speak('Hello', {voice: 'bibi'});
+const {plan} = speak('Hello', {voice: 'reso'});
 const cues: Plan['cues'] = plan.cues;
 ```
 
@@ -375,7 +375,7 @@ const cues: Plan['cues'] = plan.cues;
 ```js
 import {speak} from './beepblips.js';
 
-const {cues} = speak('No way. Really?', {voice: 'bibi'});
+const {cues} = speak('No way. Really?', {voice: 'reso'});
 
 // cues 已按时间排序，正常播放用一个游标就够了
 let next = 0;
@@ -395,7 +395,7 @@ import {analyze, render} from './beepblips.js';
 
 const score = analyze('今天吃白饭？没饭了！');
 
-for (const [voice, pitch] of [['bibi', 0], ['warm', -3], ['robot', 0]]) {
+for (const [voice, pitch] of [['reso', 0], ['warm', -3], ['robot', 0]]) {
   const {samples} = render(score, {voice, pitch});
   // 时值和长度完全相同，音色和音区不同
 }
@@ -483,7 +483,7 @@ function tick(now) {
 ```js
 import {VOICES, defineVoice} from './beepblips.js';
 
-VOICES.bibi;   // 冻结的预设；可读、可拷贝，别改
+VOICES.reso;   // 冻结的预设；可读、可拷贝，别改
 
 const mine = defineVoice({
   register: 66,                 // MIDI 中心音高
@@ -500,7 +500,7 @@ const mine = defineVoice({
 
 | 名字 | 听感 | 音区 / 语速 / 共振峰缩放 |
 | --- | --- | --- |
-| `bibi` | 明亮的小角色，默认 | 74 / 7 / 1.18 |
+| `reso`（レソ） | 明亮的小角色，默认 | 74 / 7 / 1.18 |
 | `warm` | 低沉温和，句尾容易下坠 | 57 / 6 / 0.94 |
 | `robot` | 脉冲波，无颤音，机械 | 62 / 7.6 / 1.05 |
 | `squeak` | 尖锐、飞快，卡通高音 | 84 / 8.4 / 1.32 |
@@ -602,7 +602,7 @@ speak('ni3[C4] hao3[D4]', {noteMarks: 'auto'});   // 拼音把标记放在 token
 - 冒号后可以加长度，单位是拍（`1 / tempo` 秒）：`あ[C4:2]` 让这个音节保持两拍。第二个数字缩放力度：`あ[C4:2:0.6]` 是两拍、60% 振幅。第一个指定长度或力度的标记生效，多个标记仍然可以滑音。
 - 升号和降号都认（`F#3`、`Bb5`），小写音名和全角方括号也认（`あ［c4］`）。
 - 默认是 `'off'`，所以普通文本里的 `[C4]` 保持原来的含义：方括号被当装饰去掉，`C4` 照读。打开 `auto` 后，不是音名的方括号会被忽略为标记并记进 `warnings`。
-- 音名只对规划时所用的音区精确。`speak()` 使用声线自己的音区；之后换别的声线渲染这份 plan，整体会按两个音区之差平移（bibi 74 → warm 57 是低 17 个半音）。
+- 音名只对规划时所用的音区精确。`speak()` 使用声线自己的音区；之后换别的声线渲染这份 plan，整体会按两个音区之差平移（reso 74 → warm 57 是低 17 个半音）。
 
 ## 工作原理
 

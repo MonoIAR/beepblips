@@ -57,7 +57,7 @@ test('--batch 读 CSV，写 WAV、manifest、cues', (t) => {
   writeFileSync(join(dir, 'lines.csv'), [
     'id,text,voice,tempo,target,normalize',
     'a,"Hello, world",warm,6,1.5,true',
-    'b,"今天吃白饭？",bibi,,,',
+    'b,"今天吃白饭？",reso,,,',
   ].join('\n'));
   const out = run(['--batch', 'lines.csv', '--out-dir', 'audio', '--cues-csv', 'cues.csv'], {cwd: dir});
   assert.equal(out.status, 0, out.stderr);
@@ -120,7 +120,7 @@ test('--target 把整条时间轴缩放到精确时长', (t) => {
 test('--list-voices 包含新声线', () => {
   const out = run(['--list-voices']);
   assert.equal(out.status, 0);
-  for (const name of ['bibi', 'warm', 'robot', 'squeak', 'ghost', 'giant', 'radio', '8bit', 'cat', 'villain']) {
+  for (const name of ['reso', 'warm', 'robot', 'squeak', 'ghost', 'giant', 'radio', '8bit', 'cat', 'villain']) {
     assert.match(out.stdout, new RegExp(`^${name}\\b`, 'm'));
   }
 });

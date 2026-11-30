@@ -55,7 +55,7 @@ function runDemo(text, overrides = {}) {
   const initial = {
     ...overrides,
     text,
-    voice: 'bibi',
+    voice: 'reso',
     mode: 'auto',
     language: 'auto',
     'sample-rate': '44100',

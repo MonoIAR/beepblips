@@ -941,7 +941,7 @@
         <label for="voice">Preset voice</label>
         <div class="select-wrap">
           <select id="voice">
-            <option value="bibi">bibi: bright</option>
+            <option value="reso">reso: bright</option>
             <option value="warm">warm: low</option>
             <option value="robot">robot: mechanical</option>
             <option value="squeak">squeak: high</option>
@@ -1538,8 +1538,8 @@ const TONE_SHAPES = Object.freeze({
 
 /** 声线。全部是数据：register 音高、formantScale 声道长度、contours 语调。 */
 const VOICES = {
-  // 明亮的小人，默认声线
-  bibi: {
+  // レソ：明亮的小人，默认声线
+  reso: {
     register: 74,
     tempo: 7,
     formantScale: 1.18,
@@ -1790,9 +1790,9 @@ function validateVoice(v, label = 'voice') {
 /**
  * 生成一个新声线：在基础声线上做深度合并（嵌套对象不会整块覆盖）。
  * @param {object} overrides 覆盖项，例如 {register: 60, vibrato: {depth: 0.02}}
- * @param {string|object} [base] 基础声线名或对象，默认 'bibi'
+ * @param {string|object} [base] 基础声线名或对象，默认 'reso'
  */
-function defineVoice(overrides, base = 'bibi') {
+function defineVoice(overrides, base = 'reso') {
   const seed = typeof base === 'string' ? VOICES[base] : base;
   if (!seed) throw error('BEEP_VOICE', `Unknown voice "${base}". Available: ${VOICE_KEYS.join(', ')}`);
   const voice = deepMerge(seed, overrides ?? {});
@@ -1801,13 +1801,13 @@ function defineVoice(overrides, base = 'bibi') {
 
 /** 把 voice 选项解析成一份完整声线（名字 / 对象 / 空）。 */
 function resolveVoice(voice) {
-  if (voice == null) return VOICES.bibi;
+  if (voice == null) return VOICES.reso;
   if (typeof voice === 'string') {
     const v = VOICES[voice];
     if (!v) throw error('BEEP_VOICE', `Unknown voice "${voice}". Available: ${VOICE_KEYS.join(', ')}`);
     return v;
   }
-  if (typeof voice === 'object') return validateVoice(deepMerge(VOICES.bibi, voice));
+  if (typeof voice === 'object') return validateVoice(deepMerge(VOICES.reso, voice));
   throw error('BEEP_VOICE', 'voice must be a preset name, a voice object, or omitted');
 }
 
@@ -2804,7 +2804,7 @@ function buildPlan(sentences, src, sf, opts) {
   const maxDuration = opts.maxDuration ?? 600;
   const c = opts.contours;
   // 音名是按这个 register 换算成相对半音的；speak() 会填成声线自己的 register
-  const register = isNum(opts.register) ? opts.register : VOICES.bibi.register;
+  const register = isNum(opts.register) ? opts.register : VOICES.reso.register;
   const events = [];
   const cues = [];
   let notesUsed = false;
@@ -3383,7 +3383,7 @@ function speak(text, opts = {}) {
   const voice = resolveVoice(opts.voice);
   const plan = analyze(text, {
     ...opts,
-    // 音名按这条声线的音域换算：C4 在 bibi、warm 上都发 261.6 Hz
+    // 音名按这条声线的音域换算：C4 在 reso、warm 上都发 261.6 Hz
     register: opts.register ?? voice.register,
     tempo: opts.tempo ?? voice.tempo,
     contours: resolveContours(opts.contours, voice.contours),
@@ -3525,8 +3525,8 @@ function fmt(x, digits = 2) {
 }
 
 function presetName() {
-  const name = strValue(els.voice, 'bibi');
-  return VOICES[name] ? name : 'bibi';
+  const name = strValue(els.voice, 'reso');
+  return VOICES[name] ? name : 'reso';
 }
 
 function presetVoice() {
@@ -4264,7 +4264,7 @@ function randomSeed() {
 
 const SHARE_KEYS = [
   ['text', () => els.text?.value ?? ''],
-  ['voice', () => els.voice?.value ?? 'bibi'],
+  ['voice', () => els.voice?.value ?? 'reso'],
   ['mode', () => els.mode?.value ?? 'auto'],
   ['note-marks', () => els.noteMarks?.value ?? 'off'],
   ['granularity', () => els.granularity?.value ?? 'syllable'],

@@ -2,7 +2,7 @@
 //
 // 核心 beepblips.js 保持零 I/O、零 AudioContext；这一层是可选入口：
 //   import {play} from '@monoiar/beepblips/browser';
-//   button.addEventListener('click', () => play('ok!', {voice: 'bibi'}));
+//   button.addEventListener('click', () => play('ok!', {voice: 'reso'}));
 //
 // 所有函数都接受一个 AudioContext（opts.context），方便在游戏循环里复用同一个上下文。
 

@@ -39,7 +39,7 @@ test('默认关闭：方括号仍按普通文本读，和以前逐字节一致',
 test('打开后每个字按音名发声，锚点是相对 register 的半音', () => {
   const plan = analyze('あ[C4]い[D4]う[E4]', ON);
   assert.equal(plan.text, 'あ[C4]い[D4]う[E4]');
-  assert.equal(plan.register, 74); // bibi 的音域
+  assert.equal(plan.register, 74); // reso 的音域
   const evs = syllables(plan);
   assert.equal(evs.length, 3);
   assert.deepEqual(noteOf(plan), [[60], [62], [64]]);
@@ -48,14 +48,14 @@ test('打开后每个字按音名发声，锚点是相对 register 的半音', (
 });
 
 test('音名是绝对音高：换声线 C4 还是 C4', () => {
-  for (const voice of ['bibi', 'warm', 'robot', 'squeak']) {
+  for (const voice of ['reso', 'warm', 'robot', 'squeak']) {
     const out = speak('あ[C4]い[D4]う[E4]', {...ON, voice});
     assert.deepEqual(out.cues.map((c) => Math.round(c.midi)), [60, 62, 64], `${voice} 跑调了`);
   }
 });
 
 test('实际频率对得上音名（C4 ≈ 261.63 Hz）', () => {
-  const out = speak('あ[C4]', {...ON, tempo: 2, voice: 'bibi'});
+  const out = speak('あ[C4]', {...ON, tempo: 2, voice: 'reso'});
   const f0 = estimateF0(out.samples, out.sampleRate, 0.2, 0.3);
   assert.ok(Math.abs(f0 - 261.63) / 261.63 < 0.02, `估计频率 ${f0.toFixed(1)}Hz`);
 });
@@ -148,8 +148,8 @@ test('同样的输入得到同样的计划（确定性）', () => {
 });
 
 test('换声线渲染会整体平移，音名跟着 register 走', () => {
-  const plan = analyze('あ[C4]', ON); // 按 bibi 74 换算：-14
-  assert.deepEqual(render(plan, {voice: 'bibi'}).cues.map((c) => c.midi), [60]);
+  const plan = analyze('あ[C4]', ON); // 按 reso 74 换算：-14
+  assert.deepEqual(render(plan, {voice: 'reso'}).cues.map((c) => c.midi), [60]);
   assert.deepEqual(render(plan, {voice: 'warm'}).cues.map((c) => c.midi), [43]); // 57 - 14
 });
 

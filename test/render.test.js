@@ -57,7 +57,7 @@ test('渲染长度与时长一致', () => {
 });
 
 test('音频有限、峰值不超过 1、没有明显直流', () => {
-  for (const name of ['bibi', 'warm', 'robot', 'squeak']) {
+  for (const name of ['reso', 'warm', 'robot', 'squeak']) {
     const out = speak(TEXT, {voice: name});
     const {peak, rms, bad} = stats(out.samples);
     assert.equal(bad, 0, `${name} 出现 NaN/Infinity`);
@@ -84,7 +84,7 @@ test('同一个种子逐字节相同，换种子会不同', () => {
 });
 
 test('不同声线的波形不同', () => {
-  const a = speak('你好世界', {voice: 'bibi'});
+  const a = speak('你好世界', {voice: 'reso'});
   const b = speak('你好世界', {voice: 'warm'});
   assert.ok(!same(a.samples, b.samples));
 });
@@ -111,7 +111,7 @@ test('手写 plan 也能渲染，且音高准确', () => {
       pitch: [0, 0], amp: 1, stress: 0, tone: null, jitter: 0, phraseId: 0,
     }],
   };
-  const out = render(plan, {voice: 'bibi', sampleRate: 44100});
+  const out = render(plan, {voice: 'reso', sampleRate: 44100});
   const {peak, bad} = stats(out.samples);
   assert.equal(bad, 0);
   assert.ok(peak > 0.05);

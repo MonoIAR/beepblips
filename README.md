@@ -84,7 +84,7 @@ Node 22+ is required for the bundled CLI and test suite; the engine itself is pl
 import {writeFileSync} from 'node:fs';
 import {speak, toWav} from './beepblips.js';
 
-const {samples, sampleRate, duration, cues} = speak('Hello! Is this thing on?', {voice: 'bibi'});
+const {samples, sampleRate, duration, cues} = speak('Hello! Is this thing on?', {voice: 'reso'});
 
 writeFileSync('hello.wav', toWav(samples, sampleRate));
 console.log(`${duration.toFixed(2)}s, ${cues.length} syllables`);
@@ -97,7 +97,7 @@ import {play} from '@monoiar/beepblips/browser';
 
 // inside a click handler, so the AudioContext can resume
 document.querySelector('#hello').addEventListener('click', () => {
-  play('Hello!', {voice: 'bibi', volume: 0.8});
+  play('Hello!', {voice: 'reso', volume: 0.8});
 });
 ```
 
@@ -111,7 +111,7 @@ The raw engine stays I/O-free — here is the manual version:
 import {speak} from '@monoiar/beepblips';
 
 const ctx = new AudioContext();
-const {samples, sampleRate} = speak('Hello!', {voice: 'bibi'});
+const {samples, sampleRate} = speak('Hello!', {voice: 'reso'});
 
 const buffer = ctx.createBuffer(1, samples.length, sampleRate);
 buffer.copyToChannel(samples, 0);
@@ -153,12 +153,12 @@ That is the whole integration: `speak()` hands you a mono `Float32Array`; `toWav
 
 | Option | Default | Accepted | Stage |
 | --- | --- | --- | --- |
-| `voice` | `'bibi'` | preset name or a voice object | analyze¹, render |
+| `voice` | `'reso'` | preset name or a voice object | analyze¹, render |
 | `tempo` | voice's `tempo` (7) | finite number of syllables per second, clamped 1–30 | analyze |
 | `pitch` | `0` | transpose in semitones, any finite number | render |
 | `mode` | `'auto'` | `'auto'`, `'text'`, `'pinyin'` | analyze |
 | `noteMarks` | `'off'` | `'off'`, `'auto'` — read `[C4]` note names in the text | analyze |
-| `register` | `74` (bibi's) | 0–127 MIDI note; the register note names resolve against | analyze² |
+| `register` | `74` (reso's) | 0–127 MIDI note; the register note names resolve against | analyze² |
 | `language` | `'auto'` | `'auto'`, `'zh'`, `'en'`, `'ja'` — affects number reading only | analyze |
 | `readNumbers` | `true` | boolean: words for numbers, or one blip per digit | analyze |
 | `readAcronyms` | `true` | boolean: read all-caps 2–5 letter words as letter names | analyze |
@@ -307,7 +307,7 @@ this is what you want when several voices share one mix.
 
 16-bit PCM, mono, 44-byte header. Samples are clamped to ±1 and non-finite values become silence, so this never produces a corrupt file.
 
-### `defineVoice(overrides, base = 'bibi') → Voice`
+### `defineVoice(overrides, base = 'reso') → Voice`
 
 Deep-merges overrides onto a preset, then validates the numeric fields. Nested objects merge instead of replacing, so `{vibrato: {depth: 0.02}}` keeps the preset's rate and onset.
 
@@ -380,7 +380,7 @@ Declarations ship with the package — no `@types` package, no configuration:
 ```ts
 import {speak, type Plan, type Voice} from '@monoiar/beepblips';
 
-const {plan} = speak('Hello', {voice: 'bibi'});
+const {plan} = speak('Hello', {voice: 'reso'});
 const cues: Plan['cues'] = plan.cues;
 ```
 
@@ -396,7 +396,7 @@ with `PlayHandle` and `Queue`.
 ```js
 import {speak} from './beepblips.js';
 
-const {cues} = speak('No way. Really?', {voice: 'bibi'});
+const {cues} = speak('No way. Really?', {voice: 'reso'});
 
 // cues are sorted by time, so one cursor is enough for normal playback
 let next = 0;
@@ -416,7 +416,7 @@ import {analyze, render} from './beepblips.js';
 
 const score = analyze('今天吃白饭？没饭了！');
 
-for (const [voice, pitch] of [['bibi', 0], ['warm', -3], ['robot', 0]]) {
+for (const [voice, pitch] of [['reso', 0], ['warm', -3], ['robot', 0]]) {
   const {samples} = render(score, {voice, pitch});
   // identical timing and length, different timbre and register
 }
@@ -505,7 +505,7 @@ function tick(now) {
 ```js
 import {VOICES, defineVoice} from './beepblips.js';
 
-VOICES.bibi;   // a frozen preset; read it, copy it, don't edit it
+VOICES.reso;   // a frozen preset; read it, copy it, don't edit it
 
 const mine = defineVoice({
   register: 66,                 // MIDI center pitch
@@ -522,7 +522,7 @@ const mine = defineVoice({
 
 | Name | Sounds like | Register / tempo / formant scale |
 | --- | --- | --- |
-| `bibi` | Bright little character, the default | 74 / 7 / 1.18 |
+| `reso` (レソ) | Bright little character, the default | 74 / 7 / 1.18 |
 | `warm` | Low and gentle, tails tend to sag | 57 / 6 / 0.94 |
 | `robot` | Pulse wave, no vibrato, mechanical | 62 / 7.6 / 1.05 |
 | `squeak` | Piercing and fast, cartoon soprano | 84 / 8.4 / 1.32 |
@@ -627,7 +627,7 @@ speak('ni3[C4] hao3[D4]', {noteMarks: 'auto'});   // pinyin takes marks at the e
   length or velocity wins, and multiple marks can still glide.
 - Sharps and flats both work (`F#3`, `Bb5`), as do lowercase names and full-width brackets (`あ［c4］`).
 - `off` is the default, so `[C4]` in ordinary text keeps its old meaning: the brackets are dropped as decoration and `C4` is read out. With `auto`, a bracket that is not a note name is ignored as a mark and reported in `warnings`.
-- The label is only exact for the register it was planned against. `speak()` uses the voice's own register; render that plan later with a different voice and everything shifts by the difference between the two registers (bibi 74 → warm 57 is 17 semitones down).
+- The label is only exact for the register it was planned against. `speak()` uses the voice's own register; render that plan later with a different voice and everything shifts by the difference between the two registers (reso 74 → warm 57 is 17 semitones down).
 
 ## How it works
 

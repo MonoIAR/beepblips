@@ -105,7 +105,7 @@ test('maxDuration 仍然在分析阶段截断', () => {
 });
 
 test('normalize 按峰值对齐，不同声线得到同样的峰值', () => {
-  const peaks = ['bibi', 'warm', 'squeak'].map((voice) => {
+  const peaks = ['reso', 'warm', 'squeak'].map((voice) => {
     const out = speak('hello there', {voice, normalize: true});
     return {voice, peak: peakOf(out.samples)};
   });
@@ -155,7 +155,7 @@ test('手写 cue 缺 pitch 时 render 不会产生 NaN midi', () => {
     events: [{kind: 'syl', t0: 0, t1: 1, text: 'x', vowels: ['a'], pitch: [0]}],
     cues: [{i: 0, text: 'x', t0: 0, t1: 1, vowel: 'a', onset: 'none', stress: 0, tone: null, mouth: {open: 0, wide: 0}}],
   };
-  const out = render(plan, {voice: 'bibi'});
+  const out = render(plan, {voice: 'reso'});
   assert.equal(out.cues.length, 1);
   assert.ok(Number.isFinite(out.cues[0].midi), `midi ${out.cues[0].midi}`);
   assert.equal(out.cues[0].midi, 74);
@@ -163,7 +163,7 @@ test('手写 cue 缺 pitch 时 render 不会产生 NaN midi', () => {
 
 test('有声线目录变长了，而且每个都能渲染', () => {
   const names = Object.keys(VOICES);
-  for (const name of ['bibi', 'warm', 'robot', 'squeak', 'ghost', 'giant', 'radio', '8bit', 'cat', 'villain']) {
+  for (const name of ['reso', 'warm', 'robot', 'squeak', 'ghost', 'giant', 'radio', '8bit', 'cat', 'villain']) {
     assert.ok(names.includes(name), name);
     const out = speak('hello world', {voice: name});
     let bad = 0;
