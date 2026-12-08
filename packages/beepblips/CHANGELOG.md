@@ -6,13 +6,17 @@ All notable changes to beepblips are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] — 2026-12-09
+
 ### Changed
 
-- The package dropped its scope: it is `beepblips` on npm, so it is installed
-  with `npm install beepblips` and imported from `'beepblips'` /
-  `'beepblips/browser'` instead of `'@monoiar/beepblips'`. The engine, the
-  public API, and the rendered audio are unchanged; only the install and import
-  specifiers move. The scoped package is deprecated in favour of this one.
+- Rendering is faster without changing a single sample: per-syllable setup is
+  hoisted out of the sample loop, a constant pitch skips its per-sample
+  conversion, the reverb's delay lines are unrolled, normalising and clamping
+  share one pass, and the language detector and text hash avoid per-character
+  regular expressions and string iterators. Audio output for the same text,
+  options, and seed is bit-identical to 1.0.1, so no seed, cue, or plan changes.
+  Cues, WAV bytes, and the CLI's output are byte-for-byte what 1.0.1 produced.
 
 ## [1.0.1] — 2026-11-30
 
@@ -22,6 +26,12 @@ All notable changes to beepblips are listed here. The format follows
   itself is unchanged, down to the samples it renders; `'bibi'` now throws
   `BEEP_VOICE` like any other unknown voice name, and `defineVoice()` uses
   `reso` as its base.
+- The package dropped its scope on 2026-12-08, when the 1.0.1 tarball of the
+  new name first went out: it is `beepblips` on npm, so it is installed with
+  `npm install beepblips` and imported from `'beepblips'` /
+  `'beepblips/browser'` instead of `'@monoiar/beepblips'`. The engine, the
+  public API, and the rendered audio are unchanged; only the install and import
+  specifiers moved. The scoped package is deprecated in favour of this one.
 
 ## [1.0.0] — 2026-11-22
 
