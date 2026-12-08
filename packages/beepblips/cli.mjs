@@ -89,9 +89,10 @@ function num(raw, name, fallback) {
   return n;
 }
 
+const argv = process.argv.slice(2);
 let parsed;
 try {
-  parsed = parseArgs({args: process.argv.slice(2), allowPositionals: true, options: OPTIONS});
+  parsed = parseArgs({args: argv, allowPositionals: true, options: OPTIONS});
 } catch (err) {
   console.error(`Argument error: ${err.message}\n`);
   console.error(USAGE);
@@ -118,8 +119,7 @@ const planOnly = values.plan || values.json;
 if (planOnly && values.batch) fail('--plan/--json cannot be combined with --batch');
 
 // --peak alone is enough: passing a target without --normalize used to do nothing.
-const peakGiven = process.argv.slice(2).some((arg) => arg === '--peak' || arg.startsWith('--peak='));
-const outGiven = process.argv.slice(2).some((arg) => arg === '-o' || arg === '--out' || arg.startsWith('--out='));
+const peakGiven = argv.some((arg) => arg === '--peak' || arg.startsWith('--peak='));
 const normalize = values.normalize || peakGiven ? Number(values.peak) : false;
 if (normalize !== false && !(normalize > 0 && normalize <= 1)) fail(`--peak needs a number in (0, 1], got "${values.peak}"`);
 
@@ -285,8 +285,8 @@ function uniqueName(file, used) {
 
 const CUE_COLUMNS = ['line', 'index', 'text', 'start', 'end', 'vowel', 'pitch', 'midi', 'note', 'stress', 'tone', 'mouth_open', 'mouth_wide', 'src_start', 'src_end'];
 
-function cueRows(result, line = 1) {
-  const rows = [CUE_COLUMNS];
+/** 把一段结果里的 cue 行追加进 rows；批量模式直接追加，不必每行都造一份表头再切掉。 */
+function pushCueRows(rows, result, line = 1) {
   for (const cue of result.cues) {
     rows.push([
       line, cue.i + 1, cue.text, cue.t0.toFixed(4), cue.t1.toFixed(4), cue.vowel,
@@ -296,6 +296,10 @@ function cueRows(result, line = 1) {
     ]);
   }
   return rows;
+}
+
+function cueRows(result, line = 1) {
+  return pushCueRows([CUE_COLUMNS], result, line);
 }
 
 function csvEscape(value) {
@@ -335,6 +339,8 @@ const base = baseOptions();
 const text = positionals.join(' ').trim();
 
 if (values.batch) {
+  // 只有批量模式关心 --out：单条模式本来就该写 --out
+  const outGiven = argv.some((arg) => arg === '-o' || arg === '--out' || arg.startsWith('--out='));
   if (outGiven) fail('--out cannot be used with --batch; use --out-dir');
   const rows = readBatch(values.batch);
   const outDir = values['out-dir'] ?? 'beepblips-out';
@@ -372,7 +378,7 @@ if (values.batch) {
       syllables: result.cues.length, truncated: result.plan.truncated,
       warnings: result.plan.warnings,
     });
-    allCues.push(...cueRows(result, index + 1).slice(1));
+    pushCueRows(allCues, result, index + 1);
     process.stderr.write(`[${index + 1}/${rows.length}] ${path} (${result.duration.toFixed(2)}s)\n`);
     warnPlan(result.plan);
   });

@@ -32,11 +32,24 @@ function error(code, message) {
   return err;
 }
 
-/** FNV-1a，32 位。同一个字永远得到同一个数。 */
+/**
+ * FNV-1a，32 位。同一个字永远得到同一个数。
+ * 按下标走：for..of 每次都要建一个字符串迭代器，而这个函数是每个音节都要调的。
+ * 代理对在这里合成为一个码点，语义和 for..of 完全一致。
+ */
 export function hash(s) {
+  const str = String(s);
   let h = 2166136261;
-  for (const c of String(s)) {
-    h ^= c.codePointAt(0);
+  for (let i = 0; i < str.length; i += 1) {
+    let c = str.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {
+      const low = str.charCodeAt(i + 1);
+      if (low >= 0xdc00 && low <= 0xdfff) {
+        c = ((c - 0xd800) << 10) + (low - 0xdc00) + 0x10000;
+        i += 1;
+      }
+    }
+    h ^= c;
     h = Math.imul(h, 16777619);
   }
   return h >>> 0;
@@ -389,8 +402,12 @@ export function mouthOf(vowel) {
 
 // ─────────────────────────── 3. 文本规范化与切分 ───────────────────────────
 
-const CJK_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
 const TERMINALS = '.!?…';
+
+/** 码点区间判定；正则 test 每次都要建匹配态，逐字符判定太亏。 */
+const isKanaCode = (c) => (c >= 0x3041 && c <= 0x309f) || (c >= 0x30a1 && c <= 0x30ff);
+const isCjkCode = (c) => (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff);
+const isLatinCode = (c) => (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
 
 function isDigit(ch) {
   return ch >= '0' && ch <= '9';
@@ -517,16 +534,15 @@ function pauseFor(mark) {
   return 0.3;
 }
 
-const KANA_RE = /[\u3041-\u309F\u30A1-\u30FF]/;
-
 function detectLanguage(src) {
   let cjk = 0;
   let kana = 0;
   let latin = 0;
-  for (const c of src) {
-    if (KANA_RE.test(c)) kana += 1;
-    else if (CJK_RE.test(c)) cjk += 1;
-    else if (/[A-Za-z]/.test(c)) latin += 1;
+  for (let i = 0; i < src.length; i += 1) {
+    const c = src.charCodeAt(i);
+    if (isKanaCode(c)) kana += 1;
+    else if (isCjkCode(c)) cjk += 1;
+    else if (isLatinCode(c)) latin += 1;
   }
   // 出现假名就是日语：汉字别的语言也用，假名只有日语用
   if (kana) return 'ja';
@@ -1633,12 +1649,18 @@ function makeSource(kind, sr, width) {
   };
 }
 
-function makeOnePole(sr, fc) {
+/**
+ * 音色高切：两个串联的一阶低通（同一截止频率），合成一次调用。
+ * 级联的运算顺序和分两次调用完全一样，只是省掉一次闭包往返。
+ */
+function makeTilt(sr, fc) {
   const k = 1 - Math.exp((-TAU * clamp(fc, 20, sr * 0.45)) / sr);
-  let y = 0;
+  let y1 = 0;
+  let y2 = 0;
   return (x) => {
-    y += (x - y) * k;
-    return y;
+    y1 += (x - y1) * k;
+    y2 += (y1 - y2) * k;
+    return y2;
   };
 }
 
@@ -1679,22 +1701,32 @@ function onsetLead(onset) {
   }
 }
 
-/** 在音节内部按进度取出三个共振峰目标（写入 out）。 */
-function vowelTargets(ev, p, table, out) {
+/** 没有辅音起音时的占位；不要每个事件都新建一个对象。 */
+const NO_ONSET = Object.freeze({type: 'none'});
+
+/** 音节的元音串 → 三个共振峰的查表结果；每个音节解析一次，控制块里只做插值。 */
+function resolveVowelTargets(ev, table) {
   const list = Array.isArray(ev.vowels) && ev.vowels.length ? ev.vowels : ['a'];
-  if (list.length === 1) {
-    const f = table[list[0]] ?? table.a;
+  const stops = new Array(list.length);
+  for (let i = 0; i < list.length; i += 1) stops[i] = table[list[i]] ?? table.a;
+  return stops;
+}
+
+/** 在音节内部按进度从已解析的共振峰里取值（写入 out）。 */
+function vowelTargetsAt(stops, p, out) {
+  if (stops.length === 1) {
+    const f = stops[0];
     out[0] = f[0];
     out[1] = f[1];
     out[2] = f[2];
     return;
   }
-  const reach = list.length >= 3 ? 0.85 : 0.6;
-  const q = clamp(p / reach, 0, 1) * (list.length - 1);
-  const i0 = Math.min(list.length - 2, Math.floor(q));
+  const reach = stops.length >= 3 ? 0.85 : 0.6;
+  const q = clamp(p / reach, 0, 1) * (stops.length - 1);
+  const i0 = Math.min(stops.length - 2, Math.floor(q));
   const w = q - i0;
-  const A = table[list[i0]] ?? table.a;
-  const B = table[list[i0 + 1]] ?? table.a;
+  const A = stops[i0];
+  const B = stops[i0 + 1];
   for (let k = 0; k < 3; k += 1) out[k] = lerp(A[k], B[k], w);
 }
 
@@ -1707,35 +1739,63 @@ function sampleAnchors(anchors, p) {
   return lerp(a[i], a[i + 1], x - i);
 }
 
+/** 施罗德混响：4 个梳状滤波并联，串 2 个全通。 */
 function addReverb(buf, sr, mix) {
-  const combs = [29.7, 37.1, 41.1, 43.7].map((ms) => ({
-    buf: new Float32Array(Math.max(1, Math.round((ms / 1000) * sr))),
-    i: 0,
-    fb: 0.78,
-  }));
-  const aps = [5, 1.7].map((ms) => ({
-    buf: new Float32Array(Math.max(1, Math.round((ms / 1000) * sr))),
-    i: 0,
-    g: 0.7,
-  }));
+  // 这 6 条延迟线的读写都是「读、写、回绕」三步，摊平写成标量最快：
+  // 用 for..of 逐个访问对象要慢上三倍，用下标循环套小数组也一样。
+  const combLen = [29.7, 37.1, 41.1, 43.7].map((ms) => Math.max(1, Math.round((ms / 1000) * sr)));
+  const c0 = new Float32Array(combLen[0]);
+  const c1 = new Float32Array(combLen[1]);
+  const c2 = new Float32Array(combLen[2]);
+  const c3 = new Float32Array(combLen[3]);
+  const n0 = c0.length;
+  const n1 = c1.length;
+  const n2 = c2.length;
+  const n3 = c3.length;
+  let i0 = 0;
+  let i1 = 0;
+  let i2 = 0;
+  let i3 = 0;
+  const ap0 = new Float32Array(Math.max(1, Math.round((5 / 1000) * sr)));
+  const ap1 = new Float32Array(Math.max(1, Math.round((1.7 / 1000) * sr)));
+  const m0 = ap0.length;
+  const m1 = ap1.length;
+  let j0 = 0;
+  let j1 = 0;
+  const fb = 0.78;
+  const g = 0.7;
+  const dry = 1 - mix * 0.6;
   for (let n = 0; n < buf.length; n += 1) {
     const x = buf[n];
+    const y0 = c0[i0];
+    c0[i0] = x + y0 * fb;
+    i0 = i0 + 1 === n0 ? 0 : i0 + 1;
+    const y1 = c1[i1];
+    c1[i1] = x + y1 * fb;
+    i1 = i1 + 1 === n1 ? 0 : i1 + 1;
+    const y2 = c2[i2];
+    c2[i2] = x + y2 * fb;
+    i2 = i2 + 1 === n2 ? 0 : i2 + 1;
+    const y3 = c3[i3];
+    c3[i3] = x + y3 * fb;
+    i3 = i3 + 1 === n3 ? 0 : i3 + 1;
     let wet = 0;
-    for (const c of combs) {
-      const y = c.buf[c.i];
-      c.buf[c.i] = x + y * c.fb;
-      c.i = (c.i + 1) % c.buf.length;
-      wet += y;
-    }
+    wet += y0;
+    wet += y1;
+    wet += y2;
+    wet += y3;
     wet *= 0.25;
-    for (const a of aps) {
-      const y = a.buf[a.i];
-      const v = -a.g * wet + y;
-      a.buf[a.i] = wet + a.g * v;
-      a.i = (a.i + 1) % a.buf.length;
-      wet = v;
-    }
-    buf[n] = x * (1 - mix * 0.6) + wet * mix * 0.6;
+    const a0 = ap0[j0];
+    const v0 = -g * wet + a0;
+    ap0[j0] = wet + g * v0;
+    j0 = j0 + 1 === m0 ? 0 : j0 + 1;
+    wet = v0;
+    const a1 = ap1[j1];
+    const v1 = -g * wet + a1;
+    ap1[j1] = wet + g * v1;
+    j1 = j1 + 1 === m1 ? 0 : j1 + 1;
+    wet = v1;
+    buf[n] = x * dry + wet * mix * 0.6;
   }
 }
 
@@ -1818,10 +1878,24 @@ export function render(plan, opts = {}) {
   const length = Math.max(1, Math.ceil((plan.duration + tail) * sr));
   const samples = new Float32Array(length);
 
+  // 逐样本都要读的声线字段，先搬进局部变量，省掉每帧的属性查找
+  const tilt = voice.tilt;
+  const breath = voice.breath;
+  const voiceJitter = voice.jitter;
+  const consonant = voice.articulation.consonant;
+  const register = voice.register;
+  const vibratoRate = voice.vibrato.rate;
+  const vibratoDepth = voice.vibrato.depth;
+  const vibratoOnset = voice.vibrato.onset;
+  const hasVibrato = vibratoRate > 0 && vibratoDepth > 0;
+  const nyquist = sr * 0.45;
+  const formantScale = voice.formantScale;
+  const nasalTarget = [280 * formantScale, 1100 * formantScale, 2400 * formantScale];
+  const liquidTarget = [360 * formantScale, 1000 * formantScale, 2500 * formantScale];
+
   const vowels = voice.vowels ? {...VOWELS, ...voice.vowels} : VOWELS;
   const osc = makeSource(voice.source, sr, voice.pulseWidth);
-  const tiltA = makeOnePole(sr, 3200 - 1600 * voice.tilt);
-  const tiltB = makeOnePole(sr, 3200 - 1600 * voice.tilt);
+  const tiltDown = makeTilt(sr, 3200 - 1600 * tilt);
   const bands = [makeSvf(sr), makeSvf(sr), makeSvf(sr)];
   const noiseBand = makeSvf(sr);
   noiseBand.set(3000, 2); // 辅音噪声的默认带通，第一个爆破采样也不会是 0
@@ -1831,16 +1905,14 @@ export function render(plan, opts = {}) {
   const ctrl = 8;
   const glide = 1 - Math.exp(-ctrl / (0.012 * sr));
   const target = [0, 0, 0];
-  const formantScale = voice.formantScale;
-  const nasalTarget = [280 * formantScale, 1100 * formantScale, 2400 * formantScale];
-  const liquidTarget = [360 * formantScale, 1000 * formantScale, 2500 * formantScale];
-  const vibratoRate = voice.vibrato.rate;
-  const vibratoDepth = voice.vibrato.depth;
-  const hasVibrato = vibratoRate > 0 && vibratoDepth > 0;
   const phraseStart = new Map();
   for (const ev of plan.events) {
     if (ev.kind === 'syl' && !phraseStart.has(ev.phraseId ?? 0)) phraseStart.set(ev.phraseId ?? 0, ev.t0);
   }
+
+  // 噪声带通在一个起音段里的参数是常量，重复 set 只是白算一次 tan
+  let noiseFreq = NaN;
+  let noiseQ = NaN;
 
   for (const ev of plan.events) {
     if (ev.kind !== 'syl') continue;
@@ -1848,75 +1920,105 @@ export function render(plan, opts = {}) {
     if (!(dur > 0)) continue;
     const start = Math.round(ev.t0 * sr);
     const count = Math.ceil((dur + release) * sr);
-    const jitter = (ev.jitter ?? 0) * voice.jitter;
+    const jitter = (ev.jitter ?? 0) * voiceJitter;
     const pStart = phraseStart.get(ev.phraseId ?? 0) ?? ev.t0;
-    const onset = ev.onset ?? {type: 'none'};
+    const onset = ev.onset ?? NO_ONSET;
+    const type = onset.type;
     // 拨音没有辅音起音，整拍就是一个持续的鼻音
     const lead = ev.nasalOnly ? 0 : Math.min(onsetLead(onset), dur * 0.45);
     const amp = (ev.amp ?? 1) * voice.gain;
+    const envEnd = dur + release;
+    // 起音段的几何量只跟 lead 有关，放进逐样本循环里都是重复计算
+    const close = Math.min(onset.closure ?? 0.012, lead * 0.6);
+    const stopSpan = Math.max(1e-4, lead - close);
+    const stopBurst = onset.burst ?? 0.55;
+    const fricBurst = onset.burst ?? 0.45;
+    const onsetFreq = clamp(onset.freq ?? 3200, 100, nyquist);
+    const onsetQ = onset.q ?? 2;
+    const stops = resolveVowelTargets(ev, vowels);
+    // 相对音高整段不变（一个锚点或全相等）时，频率不必每个样本重算：
+    // 没有颤音就是真正的常量，有颤音也只是最后乘一个 1+vib。
+    const anchors = Array.isArray(ev.pitch) && ev.pitch.length ? ev.pitch : null;
+    const rel0 = anchors ? anchors[0] : 0;
+    let flat = true;
+    if (anchors) {
+      for (let k = 1; k < anchors.length; k += 1) {
+        if (anchors[k] !== rel0) {
+          flat = false;
+          break;
+        }
+      }
+    }
+    const fixedHz = flat ? mtof(register + transpose + rel0 + jitter) : 0;
+    const useFixedF = flat && !hasVibrato;
+    const fixedF = useFixedF ? clamp(fixedHz, 20, nyquist) : 0;
 
     for (let i = 0; i < count; i += 1) {
       const idx = start + i;
       if (idx >= length) break;
       const x = i / sr;
       const p = Math.min(1, x / dur);
-      const rel = sampleAnchors(ev.pitch, p);
-      let vib = 0;
-      if (hasVibrato) {
-        const vibRamp = clamp((ev.t0 + x - pStart - voice.vibrato.onset) / 0.15, 0, 1);
-        vib = Math.sin(TAU * vibratoRate * (ev.t0 + x)) * vibratoDepth * vibRamp;
+      let f = fixedF;
+      if (!useFixedF) {
+        let hz = flat
+          ? fixedHz
+          : mtof(register + transpose + (anchors ? sampleAnchors(anchors, p) : 0) + jitter);
+        if (hasVibrato) {
+          const vibRamp = clamp((ev.t0 + x - pStart - vibratoOnset) / 0.15, 0, 1);
+          hz *= 1 + Math.sin(TAU * vibratoRate * (ev.t0 + x)) * vibratoDepth * vibRamp;
+        }
+        f = clamp(hz, 20, nyquist);
       }
-      const f = clamp(mtof(voice.register + transpose + rel + jitter) * (1 + vib), 20, sr * 0.45);
 
       let gate = 1;
       let noiseAmp = 0;
       const inOnset = x < lead;
       if (inOnset) {
-        const u = x / lead;
-        if (onset.type === 'stop') {
-          const close = Math.min(onset.closure ?? 0.012, lead * 0.6);
+        if (type === 'stop') {
           if (x < close) {
             gate = 0;
           } else {
-            const span = Math.max(1e-4, lead - close);
-            const b = clamp((x - close) / span, 0, 1);
+            const b = clamp((x - close) / stopSpan, 0, 1);
             gate = clamp(b / 0.8, 0, 1);
-            noiseAmp = (onset.burst ?? 0.55) * (1 - b) * (1 - b);
+            noiseAmp = stopBurst * (1 - b) * (1 - b);
           }
-        } else if (onset.type === 'fric') {
+        } else if (type === 'fric') {
+          const u = x / lead;
           gate = clamp((u - 0.45) / 0.55, 0, 1);
-          noiseAmp = (onset.burst ?? 0.45) * (1 - u) ** 1.5;
-        } else if (onset.type === 'nasal') {
+          noiseAmp = fricBurst * (1 - u) ** 1.5;
+        } else if (type === 'nasal') {
           gate = 0.55;
-        } else if (onset.type === 'liquid') {
+        } else if (type === 'liquid') {
           gate = 0.82;
         }
       }
 
-      const nasal = onset.type === 'nasal' && (inOnset || ev.nasalOnly === true);
-      const liquid = inOnset && onset.type === 'liquid';
+      const nasal = type === 'nasal' && (inOnset || ev.nasalOnly === true);
+      const liquid = inOnset && type === 'liquid';
 
       if (i % ctrl === 0) {
-        vowelTargets(ev, p, vowels, target);
+        vowelTargetsAt(stops, p, target);
         for (let k = 0; k < 3; k += 1) {
           const want = nasal ? nasalTarget[k] : liquid ? liquidTarget[k] : target[k] * formantScale;
-          fcState[k] += (clamp(want, 20, sr * 0.45) - fcState[k]) * glide;
+          fcState[k] += (clamp(want, 20, nyquist) - fcState[k]) * glide;
           bands[k].set(fcState[k], qs[k]);
         }
-        if (noiseAmp > 0) {
-          noiseBand.set(clamp(onset.freq ?? 3200, 100, sr * 0.45), onset.q ?? 2);
+        if (noiseAmp > 0 && (noiseFreq !== onsetFreq || noiseQ !== onsetQ)) {
+          noiseBand.set(onsetFreq, onsetQ);
+          noiseFreq = onsetFreq;
+          noiseQ = onsetQ;
         }
       }
 
       const raw = osc(f);
-      const tilted = tiltB(tiltA(raw));
-      const src = lerp(raw, tilted, voice.tilt) + (rnd() * 2 - 1) * voice.breath;
+      const tilted = tiltDown(raw);
+      const src = lerp(raw, tilted, tilt) + (rnd() * 2 - 1) * breath;
       const shaped = bands[0].bp(src) / qs[0] + (0.9 * bands[1].bp(src)) / qs[1] + (0.55 * bands[2].bp(src)) / qs[2];
-      const env = Math.min(1, x / attack) * Math.min(1, (dur + release - x) / release);
+      const env = Math.min(1, x / attack) * Math.min(1, (envEnd - x) / release);
       let sig = shaped * env * gate * amp;
       if (noiseAmp > 0) {
         const burstEnv = Math.min(1, x / 0.002);
-        sig += noiseBand.bp(rnd() * 2 - 1) * noiseAmp * voice.articulation.consonant * burstEnv * amp * 0.8;
+        sig += noiseBand.bp(rnd() * 2 - 1) * noiseAmp * consonant * burstEnv * amp * 0.8;
       }
       samples[idx] += sig;
     }
@@ -1925,20 +2027,19 @@ export function render(plan, opts = {}) {
   for (let i = 0; i < length; i += 1) samples[i] = Math.tanh(samples[i] * voice.drive);
   if (reverbMix > 0) addReverb(samples, sr, reverbMix);
   dcBlock(samples);
+  // 峰值归一化：不同声线的 gain 差几个 dB，混在一起时用它可以对齐响度。
+  let scale = 0;
   if (normalizeTarget > 0) {
-    // 峰值归一化：不同声线的 gain 差几个 dB，混在一起时用它可以对齐响度。
     let peak = 0;
     for (let i = 0; i < length; i += 1) {
       const v = samples[i] < 0 ? -samples[i] : samples[i];
       if (v > peak) peak = v;
     }
-    if (peak > 0) {
-      const scale = normalizeTarget / peak;
-      for (let i = 0; i < length; i += 1) samples[i] *= scale;
-    }
+    if (peak > 0) scale = normalizeTarget / peak;
   }
+  // 缩放和限幅合成一趟：先缩放再夹，和「整趟缩放、再整趟夹」逐位相同，少扫一遍数组。
   for (let i = 0; i < length; i += 1) {
-    const v = samples[i];
+    const v = scale > 0 ? samples[i] * scale : samples[i];
     samples[i] = v < -1 ? -1 : v > 1 ? 1 : v;
   }
   return {samples, sampleRate: sr, duration: plan.duration, cues};
