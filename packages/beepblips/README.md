@@ -3,7 +3,7 @@
 **Bleep synthesizer in one file**
 
 [![CI](https://github.com/MonoIAR/beepblips/actions/workflows/ci.yml/badge.svg)](https://github.com/MonoIAR/beepblips/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/%40monoiar%2Fbeepblips)](https://www.npmjs.com/package/@monoiar/beepblips)
+[![npm](https://img.shields.io/npm/v/beepblips)](https://www.npmjs.com/package/beepblips)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Demo](https://img.shields.io/badge/demo-live-brightgreen)](https://monoiar.github.io/beepblips/)
 
@@ -26,7 +26,7 @@ beepblips (or `beepblips.js` if you prefer) turns a sentence into the "beep blee
 | You want to | Start with |
 | --- | --- |
 | Use it as a library | [Install](#install) → [Quick start](#quick-start) → [API](#api-reference) |
-| Play it in the browser | [`@monoiar/beepblips/browser`](#browser-playback) |
+| Play it in the browser | [`beepblips/browser`](#browser-playback) |
 | TypeScript | [Types](#typescript) — declarations ship with the package |
 | Generate a WAV without writing code | [CLI](#cli) |
 | Generate a whole dialogue script | [CLI batch mode](#cli) |
@@ -48,21 +48,21 @@ Nothing else is needed — no build step, no bundler plugin, no assets, no `wind
 ### Option 2: install it as a package
 
 ```bash
-npm install @monoiar/beepblips
+npm install beepblips
 ```
 
 `package.json` already maps the root export, so the import name is the package name:
 
 ```js
-import {speak} from '@monoiar/beepblips';
+import {speak} from 'beepblips';
 ```
 
 The package ships TypeScript declarations and two subpaths:
 
 | Import | What you get |
 | --- | --- |
-| `@monoiar/beepblips` | The engine: `speak`, `analyze`, `render`, `toWav`, voices |
-| `@monoiar/beepblips/browser` | `play`, `createQueue`, `toAudioBuffer`, `toUrl` |
+| `beepblips` | The engine: `speak`, `analyze`, `render`, `toWav`, voices |
+| `beepblips/browser` | `play`, `createQueue`, `toAudioBuffer`, `toUrl` |
 
 ### Option 3: browser, no build step
 
@@ -93,7 +93,7 @@ console.log(`${duration.toFixed(2)}s, ${cues.length} syllables`);
 **Browser — play it with Web Audio:**
 
 ```js
-import {play} from '@monoiar/beepblips/browser';
+import {play} from 'beepblips/browser';
 
 // inside a click handler, so the AudioContext can resume
 document.querySelector('#hello').addEventListener('click', () => {
@@ -108,7 +108,7 @@ If you already have a context, pass `{context}` and nothing global is created.
 The raw engine stays I/O-free — here is the manual version:
 
 ```js
-import {speak} from '@monoiar/beepblips';
+import {speak} from 'beepblips';
 
 const ctx = new AudioContext();
 const {samples, sampleRate} = speak('Hello!', {voice: 'reso'});
@@ -349,7 +349,7 @@ The engine is deliberately I/O-free. If you just want a sound when the user
 clicks something, import the optional browser entry:
 
 ```js
-import {play, createQueue} from '@monoiar/beepblips/browser';
+import {play, createQueue} from 'beepblips/browser';
 
 play('Hi!', {volume: 0.6});
 
@@ -378,7 +378,7 @@ sample array with `BEEP_EMPTY_AUDIO`, and every handle has `setVolume()`.
 Declarations ship with the package — no `@types` package, no configuration:
 
 ```ts
-import {speak, type Plan, type Voice} from '@monoiar/beepblips';
+import {speak, type Plan, type Voice} from 'beepblips';
 
 const {plan} = speak('Hello', {voice: 'reso'});
 const cues: Plan['cues'] = plan.cues;

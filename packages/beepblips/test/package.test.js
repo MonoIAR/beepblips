@@ -9,6 +9,13 @@ const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
 /** 把 package.json 里的相对路径解析成磁盘路径。 */
 const pathOf = (relative) => fileURLToPath(new URL(relative.replace(/^\.\//, ''), root));
 
+test('package 名是不带 scope 的 beepblips', () => {
+  assert.equal(pkg.name, 'beepblips', 'name 应该是 beepblips');
+  assert.ok(!pkg.name.startsWith('@'), '包名不带 scope');
+  assert.equal(pkg.publishConfig?.access, undefined,
+    '无范围包默认公开，publishConfig.access 只对 scoped 包有意义，不要再加回来');
+});
+
 test('bin 的路径不带 ./ 前缀，否则 npm 11 发布时会静默丢弃命令', () => {
   for (const [name, target] of Object.entries(pkg.bin)) {
     assert.equal(typeof target, 'string', `bin["${name}"] 必须是字符串`);

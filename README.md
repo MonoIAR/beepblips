@@ -1,10 +1,10 @@
 # beepblips monorepo
 
 **Bleep synthesizer in one file** — the zero-dependency npm monorepo behind
-[`@monoiar/beepblips`](packages/beepblips).
+[`beepblips`](packages/beepblips).
 
 [![CI](https://github.com/MonoIAR/beepblips/actions/workflows/ci.yml/badge.svg)](https://github.com/MonoIAR/beepblips/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/%40monoiar%2Fbeepblips)](https://www.npmjs.com/package/@monoiar/beepblips)
+[![npm](https://img.shields.io/npm/v/beepblips)](https://www.npmjs.com/package/beepblips)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Demo](https://img.shields.io/badge/demo-live-brightgreen)](https://monoiar.github.io/beepblips/)
 
@@ -20,10 +20,10 @@ browser, and in the bundled demo page.
 
 | Package | Directory | Status |
 | --- | --- | --- |
-| [`@monoiar/beepblips`](packages/beepblips) | `packages/beepblips` | Published: engine, browser playback, CLI, demo page. |
-| [`@monoiar/beepblips-ext`](packages/beepblips-ext) | `packages/beepblips-ext` | Published: phoneme-level Japanese consonants, singable pitch, Plan v2, `sing()`. |
+| [`beepblips`](packages/beepblips) | `packages/beepblips` | Published: engine, browser playback, CLI, demo page. |
+| [`beepblips-ext`](packages/beepblips-ext) | `packages/beepblips-ext` | Published: phoneme-level Japanese consonants, singable pitch, Plan v2, `sing()`. |
 
-`@monoiar/beepblips-ext` is a fork of the engine: it keeps the same public API and
+`beepblips-ext` is a fork of the engine: it keeps the same public API and
 adds Japanese phoneme-level consonants and a score-driven `sing()`; see
 [its README](packages/beepblips-ext/README.md).
 

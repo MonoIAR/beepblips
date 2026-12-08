@@ -22,12 +22,13 @@ const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
 const pathOf = (relative) => fileURLToPath(new URL(String(relative).replace(/^\.\//, ''), root));
 
 test('AC-1 / FR-1：package.json 的发布元数据', () => {
-  assert.equal(pkg.name, '@monoiar/beepblips-ext', 'name 应该是 @monoiar/beepblips-ext');
+  assert.equal(pkg.name, 'beepblips-ext', 'name 应该是 beepblips-ext');
   assert.equal(pkg.version, '0.1.0', 'version 应该是 0.1.0');
   assert.notEqual(pkg.private, true,
     'private 不能是 true：npm publish 会打印 "Skipping workspace … marked as private" 并以 0 退出');
-  assert.equal(pkg.publishConfig?.access, 'public',
-    'scoped 包要声明 publishConfig.access = "public"，否则默认按 restricted 发布');
+  assert.ok(!pkg.name.startsWith('@'), '包名不带 scope');
+  assert.equal(pkg.publishConfig?.access, undefined,
+    '无范围包默认公开，publishConfig.access 只对 scoped 包有意义，不要再加回来');
   assert.equal(typeof pkg.scripts.prepublishOnly, 'string', 'prepublishOnly 应该在发布前跑测试');
   assert.equal(pkg.type, 'module', 'type 应该是 module');
   assert.equal(pkg.sideEffects, false, 'sideEffects 应该是 false');

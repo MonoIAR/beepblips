@@ -15,7 +15,7 @@ engine is one file — so the contribution loop is short.
 | Path | What lives there |
 | --- | --- |
 | `package.json` | Private workspace root. `npm test`, `npm run build` and `npm run check` fan out to every package. |
-| `packages/beepblips/` | The published package, `@monoiar/beepblips`. |
+| `packages/beepblips/` | The published package, `beepblips`. |
 | `packages/beepblips/beepblips.js` | The library: text analysis, prosody, synthesis, WAV encoding. |
 | `packages/beepblips/browser.js` | Optional browser entry: AudioContext playback, queue, buffer cache. |
 | `packages/beepblips/beepblips.d.ts` / `browser.d.ts` | TypeScript declarations for both entries. |
@@ -24,7 +24,7 @@ engine is one file — so the contribution loop is short.
 | `packages/beepblips/index.html` | The demo page, and the file GitHub Pages serves. |
 | `packages/beepblips/test/*.test.js` | The `node --test` suite, one file per behaviour area. |
 | `packages/beepblips/CHANGELOG.md` | User-facing release notes; add an entry for every release. |
-| `packages/beepblips-ext/` | The fork, `@monoiar/beepblips-ext` (0.1.0). |
+| `packages/beepblips-ext/` | The fork, `beepblips-ext` (0.1.0). |
 | `packages/beepblips-ext/beepblips-ext.js` | The forked engine: phoneme-level Japanese, notation, score, Plan v2. |
 | `packages/beepblips-ext/test/*.upstream.test.js` | The upstream suite, copied verbatim; its known deviations are listed in `specs/001-beepblips-ext/decisions.md`. |
 
@@ -94,8 +94,11 @@ duplicate-version error.
 
 One-time setup per package on npmjs.com (package settings → Trusted Publisher →
 GitHub Actions): repository `MonoIAR/beepblips`, workflow file `publish.yml`,
-environment left blank. Scoped packages also need `publishConfig.access` set to
-`"public"` in `package.json`.
+environment left blank. Both packages are unscoped, so they publish publicly by
+default and need no `publishConfig.access`. A brand-new package name has no
+settings page until its first version exists, so that first `npm publish` is run
+by hand from the package directory; the Trusted Publisher entry (and this
+workflow) takes over from the second release on.
 
 ## Security
 

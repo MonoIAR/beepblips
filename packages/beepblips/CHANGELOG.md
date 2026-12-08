@@ -4,6 +4,16 @@ All notable changes to beepblips are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The package dropped its scope: it is `beepblips` on npm, so it is installed
+  with `npm install beepblips` and imported from `'beepblips'` /
+  `'beepblips/browser'` instead of `'@monoiar/beepblips'`. The engine, the
+  public API, and the rendered audio are unchanged; only the install and import
+  specifiers move. The scoped package is deprecated in favour of this one.
+
 ## [1.0.1] — 2026-11-30
 
 ### Changed

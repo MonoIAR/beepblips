@@ -1,9 +1,9 @@
-# @monoiar/beepblips-ext
+# beepblips-ext
 
 **Bleep synthesizer in one file, with Japanese phoneme-level consonants and
 singable pitch.**
 
-`@monoiar/beepblips-ext` is a fork of [`@monoiar/beepblips`](../beepblips). The
+`beepblips-ext` is a fork of [`beepblips`](../beepblips). The
 engine is still one plain JavaScript file with no I/O and no dependencies, the
 public API is the same, and one function is new: `sing()`.
 
@@ -22,19 +22,19 @@ What the fork adds:
 ## Install
 
 ```bash
-npm install @monoiar/beepblips-ext
+npm install beepblips-ext
 ```
 
 Or copy `beepblips-ext.js` next to your code — it is one self-contained ES
 module with no imports. Working in this repository instead? `npm install` at the
-root links `packages/beepblips-ext` as `@monoiar/beepblips-ext`.
+root links `packages/beepblips-ext` as `beepblips-ext`.
 
 Node.js 22 or newer. There are no runtime dependencies.
 
 ## Quick start
 
 ```js
-import {speak, toWav} from '@monoiar/beepblips-ext';
+import {speak, toWav} from 'beepblips-ext';
 
 const {samples, sampleRate, cues, plan} = speak('こんにちは、いい天気ですね。');
 // samples: Float32Array, sampleRate: 44100, cues: mouth shapes + pitch,
@@ -44,7 +44,7 @@ const {samples, sampleRate, cues, plan} = speak('こんにちは、いい天気�
 In the browser:
 
 ```js
-import {play} from '@monoiar/beepblips-ext/browser';
+import {play} from 'beepblips-ext/browser';
 
 button.addEventListener('click', () => play('はしさ', {kana: 'plain'}));
 ```
@@ -58,7 +58,7 @@ npx beepblips-ext --score song.json -o song.wav
 
 ## API
 
-Same shape as `@monoiar/beepblips`, plus `sing`:
+Same shape as `beepblips`, plus `sing`:
 
 | Export | What it does |
 | --- | --- |
@@ -218,7 +218,7 @@ speak('はし[C5]を もっと はやく[C5:2]', {noteMarks: 'auto'});
 ## `sing()`
 
 ```js
-import {sing} from '@monoiar/beepblips-ext';
+import {sing} from 'beepblips-ext';
 
 sing([
   {text: 'きょう', note: 'C4', beats: 1},
@@ -257,7 +257,7 @@ const copy = JSON.parse(JSON.stringify(plan));
 render(copy); // identical samples
 ```
 
-`render()` also accepts a v1 plan produced by `@monoiar/beepblips`:
+`render()` also accepts a v1 plan produced by `beepblips`:
 
 | v1 | v2 |
 | --- | --- |
@@ -325,5 +325,5 @@ before it) go into `plan.warnings` instead.
 
 ## License
 
-MIT. Forked from [`@monoiar/beepblips`](../beepblips); the original copyright
+MIT. Forked from [`beepblips`](../beepblips); the original copyright
 notice is kept in `LICENSE` and in the engine header.

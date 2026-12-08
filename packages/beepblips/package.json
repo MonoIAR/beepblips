@@ -1,5 +1,5 @@
 {
-  "name": "@monoiar/beepblips",
+  "name": "beepblips",
   "version": "1.0.1",
   "description": "Bleep synthesizer in one file.",
   "author": "MIAR STAFF",
@@ -11,9 +11,6 @@
   },
   "bugs": {
     "url": "https://github.com/MonoIAR/beepblips/issues"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "type": "module",
   "sideEffects": false,

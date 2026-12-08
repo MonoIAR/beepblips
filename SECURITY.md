@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The latest version published on npm (`@monoiar/beepblips`) and the tip of `main`
+The latest version published on npm (`beepblips`) and the tip of `main`
 receive fixes. Older versions are not maintained separately.
 
 ## Reporting a vulnerability

@@ -4335,7 +4335,7 @@ function copyCode() {
     return;
   }
   const text = els.text?.value ?? '';
-  const snippet = `import {speak} from '@monoiar/beepblips';\n\n`
+  const snippet = `import {speak} from 'beepblips';\n\n`
     + `const {samples, cues, plan} = speak(${JSON.stringify(text)}, ${JSON.stringify(opts, null, 2)});\n`;
   copyText(snippet, 'Code');
 }

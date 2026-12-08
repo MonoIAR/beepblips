@@ -1,7 +1,7 @@
 // beepblips-ext/browser —— 浏览器里的播放层：AudioBuffer、播放队列、缓存键。
 //
 // 核心 beepblips-ext.js 保持零 I/O、零 AudioContext；这一层是可选入口：
-//   import {play} from '@monoiar/beepblips-ext/browser';
+//   import {play} from 'beepblips-ext/browser';
 //   button.addEventListener('click', () => play('ok!', {voice: 'reso'}));
 //   play([{text: 'あ', note: 'C4', beats: 1}]);   // 乐谱数组也能直接播
 //

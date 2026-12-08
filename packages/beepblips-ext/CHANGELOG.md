@@ -1,8 +1,20 @@
 # Changelog
 
-All notable changes to `@monoiar/beepblips-ext` are documented here. The format
+All notable changes to `beepblips-ext` are documented here; up to `0.1.0` it was
+published as `@monoiar/beepblips-ext`. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Changed
+
+- The package dropped its scope: it is `beepblips-ext` on npm, so it is
+  installed with `npm install beepblips-ext` and imported from
+  `'beepblips-ext'` / `'beepblips-ext/browser'` instead of
+  `'@monoiar/beepblips-ext'`. The engine, the public API, and the rendered audio
+  are unchanged; only the install and import specifiers move. The scoped package
+  is deprecated in favour of this one.
 
 ## [0.1.0] - 2026-12-01
 

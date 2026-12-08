@@ -3,7 +3,7 @@
 **单文件“哔哔语”合成器**
 
 [![CI](https://github.com/MonoIAR/beepblips/actions/workflows/ci.yml/badge.svg)](https://github.com/MonoIAR/beepblips/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/%40monoiar%2Fbeepblips)](https://www.npmjs.com/package/@monoiar/beepblips)
+[![npm](https://img.shields.io/npm/v/beepblips)](https://www.npmjs.com/package/beepblips)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](../LICENSE)
 [![Demo](https://img.shields.io/badge/demo-live-brightgreen)](https://monoiar.github.io/beepblips/)
 
@@ -26,7 +26,7 @@ beepblips（或者你喜欢的话：`beepblips.js`）把一句话变成动森、
 | 你想做什么 | 从这里开始 |
 | --- | --- |
 | 当库来用 | [安装](#安装) → [快速开始](#快速开始) → [API 参考](#api-参考) |
-| 在浏览器里播放 | [`@monoiar/beepblips/browser`](#浏览器播放) |
+| 在浏览器里播放 | [`beepblips/browser`](#浏览器播放) |
 | TypeScript | [类型](#typescript) —— 类型声明随包提供 |
 | 不写代码生成 WAV | [命令行](#命令行) |
 | 生成整段对话脚本 | [命令行的批量模式](#命令行) |
@@ -48,21 +48,21 @@ import {speak, toWav} from './vendor/beepblips.js';
 ### 方式二：作为 npm 包安装
 
 ```bash
-npm install @monoiar/beepblips
+npm install beepblips
 ```
 
 `package.json` 已经映射了根导出，所以导入名就是包名：
 
 ```js
-import {speak} from '@monoiar/beepblips';
+import {speak} from 'beepblips';
 ```
 
 这个包自带 TypeScript 类型声明和两个子路径：
 
 | 导入 | 拿到什么 |
 | --- | --- |
-| `@monoiar/beepblips` | 引擎：`speak`、`analyze`、`render`、`toWav` 和声线 |
-| `@monoiar/beepblips/browser` | `play`、`createQueue`、`toAudioBuffer`、`toUrl` |
+| `beepblips` | 引擎：`speak`、`analyze`、`render`、`toWav` 和声线 |
+| `beepblips/browser` | `play`、`createQueue`、`toAudioBuffer`、`toUrl` |
 
 ### 方式三：浏览器直接用，无需构建
 
@@ -93,7 +93,7 @@ console.log(`${duration.toFixed(2)}s, ${cues.length} syllables`);
 **浏览器——用 Web Audio 播放：**
 
 ```js
-import {play} from '@monoiar/beepblips/browser';
+import {play} from 'beepblips/browser';
 
 // 放进 click 处理函数，AudioContext 才能 resume
 document.querySelector('#hello').addEventListener('click', () => {
@@ -106,7 +106,7 @@ document.querySelector('#hello').addEventListener('click', () => {
 裸引擎依然不做 I/O——手动版如下：
 
 ```js
-import {speak} from '@monoiar/beepblips';
+import {speak} from 'beepblips';
 
 const ctx = new AudioContext();
 const {samples, sampleRate} = speak('Hello!', {voice: 'reso'});
@@ -337,7 +337,7 @@ function frame(t) {
 引擎刻意不做 I/O。如果只想在用户点击时出一声，导入可选的浏览器入口：
 
 ```js
-import {play, createQueue} from '@monoiar/beepblips/browser';
+import {play, createQueue} from 'beepblips/browser';
 
 play('Hi!', {volume: 0.6});
 
@@ -360,7 +360,7 @@ dialogue.play('Second line.');   // 第一句结束后才开始
 类型声明随包提供——不需要 `@types` 包，也不需要任何配置：
 
 ```ts
-import {speak, type Plan, type Voice} from '@monoiar/beepblips';
+import {speak, type Plan, type Voice} from 'beepblips';
 
 const {plan} = speak('Hello', {voice: 'reso'});
 const cues: Plan['cues'] = plan.cues;
