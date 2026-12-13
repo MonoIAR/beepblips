@@ -389,6 +389,10 @@ const cues: Plan['cues'] = plan.cues;
 accepts for hand-written scores. The browser entry has its own `browser.d.ts`
 with `PlayHandle` and `Queue`.
 
+## C# / Unity port
+
+There is also a single-file C# port ([`csharp/BeepBlips.cs`](../../csharp/BeepBlips.cs)) for Unity and plain .NET projects: copy the one file in, call `BeepBlips.Speak(...)`, and use `SpeakClip()` under Unity to get an `AudioClip`. It mirrors this engine's API (`Speak` / `Analyze` / `Render` / `ToWav` / `DefineVoice`), targets C# 9 / .NET Standard 2.1 APIs with no dependencies, and is verified against a golden corpus generated from the JS engine. See [`csharp/README.md`](../../csharp/README.md) for usage and the JS ⇄ C# correspondence table.
+
 ## Recipes
 
 ### Lip-sync a character
