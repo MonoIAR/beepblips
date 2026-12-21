@@ -13,3 +13,9 @@ Thumbs.db
 .vscode/
 
 *.log
+
+# Local toolchain, pinned OpenUtau host checkout and generated package outputs
+.tools/
+openutau/beepblips-ou/dist/
+openutau/beepblips-ou/**/bin/
+openutau/beepblips-ou/**/obj/

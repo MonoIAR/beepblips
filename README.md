@@ -22,6 +22,7 @@ browser, and in the bundled demo page.
 | --- | --- | --- |
 | [`beepblips`](packages/beepblips) | `packages/beepblips` | Published: engine, browser playback, CLI, demo page. |
 | [`beepblips-ext`](packages/beepblips-ext) | `packages/beepblips-ext` | Published: phoneme-level Japanese consonants, singable pitch, Plan v2, `sing()`. |
+| [`beepblips-ou`](openutau/beepblips-ou) | `openutau/beepblips-ou` | OpenUtau external renderer (preview API v1): sings with beepblips-ext built-in voices, no UTAU voicebank required. |
 
 `beepblips-ext` is a fork of the engine: it keeps the same public API and
 adds Japanese phoneme-level consonants and a score-driven `sing()`; see
@@ -47,6 +48,7 @@ only needs a script when it has something to run.
 - [beepblips README](packages/beepblips/README.md) — install, API, voices, CLI
 - [beepblips-ext README](packages/beepblips-ext/README.md) — Japanese phonemes, notation, `sing()`
 - [中文 README](packages/beepblips/docs/README.zh.md)
+- [beepblips-ou README](openutau/beepblips-ou/README.md) — OpenUtau 外部渲染器（中文）
 - [CHANGELOG](packages/beepblips/CHANGELOG.md)
 - [Live demo](https://monoiar.github.io/beepblips/)
 

@@ -41,3 +41,26 @@ jobs:
 
       - name: Run the test suite
         run: npm test
+
+  openutau:
+    name: OpenUtau renderer (API v1 preview)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Fetch the pinned OpenUtau API v1 host
+        run: node openutau/beepblips-ou/tools/fetch-openutau.mjs
+
+      - name: Run adapter, DSP parity and real-host integration tests
+        run: npm run openutau:test

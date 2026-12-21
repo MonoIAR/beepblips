@@ -1,0 +1,5 @@
+name=beepblips-ou carrier
+author=beepblips-ou
+voice=built-in presets (carrier only)
+version=0.1.0
+web=https://github.com/MonoIAR/beepblips

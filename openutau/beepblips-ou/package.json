@@ -1,0 +1,8 @@
+{
+  "name": "beepblips-ou",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "beepblips-ext external renderer for OpenUtau (API v1).",
+  "license": "MIT"
+}

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>BeepBlipsOu.Renderer</AssemblyName>
+    <RootNamespace>BeepBlipsOu</RootNamespace>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <!-- OpenUtau API v1 preview commit; override for a newer host checkout. -->
+    <OpenUtauCoreProject Condition="'$(OpenUtauCoreProject)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\.tools\OpenUtau\OpenUtau.Core\OpenUtau.Core.csproj</OpenUtauCoreProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Jint" Version="4.17.0" />
+    <ProjectReference Include="$(OpenUtauCoreProject)" />
+    <EmbeddedResource Include="Resources\engine.bundle.js" LogicalName="BeepBlipsOu.engine.bundle.js" />
+    <EmbeddedResource Include="Resources\voices.generated.json" LogicalName="BeepBlipsOu.voices.json" />
+  </ItemGroup>
+</Project>

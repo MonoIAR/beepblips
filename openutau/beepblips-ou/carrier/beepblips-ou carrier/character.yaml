@@ -1,0 +1,6 @@
+name: beepblips-ou carrier
+author: beepblips-ou
+text_file_encoding: utf-8
+singer_type: utau
+default_phonemizer: BeepBlipsOu.BeepBlipsCarrierPhonemizer
+version: 0.1.0

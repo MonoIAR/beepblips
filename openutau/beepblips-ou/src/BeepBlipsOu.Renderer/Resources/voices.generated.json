@@ -1,0 +1,407 @@
+{
+  "source": "beepblips-ext VOICES",
+  "voices": [
+    {
+      "name": "reso",
+      "reverb": false
+    },
+    {
+      "name": "warm",
+      "reverb": false
+    },
+    {
+      "name": "robot",
+      "reverb": false
+    },
+    {
+      "name": "squeak",
+      "reverb": false
+    },
+    {
+      "name": "ghost",
+      "reverb": true
+    },
+    {
+      "name": "giant",
+      "reverb": true
+    },
+    {
+      "name": "radio",
+      "reverb": true
+    },
+    {
+      "name": "8bit",
+      "reverb": false
+    },
+    {
+      "name": "cat",
+      "reverb": false
+    },
+    {
+      "name": "villain",
+      "reverb": true
+    }
+  ],
+  "presets": {
+    "reso": {
+      "register": 74,
+      "tempo": 7,
+      "formantScale": 1.18,
+      "tilt": 0.45,
+      "breath": 0.05,
+      "jitter": 0.1,
+      "vibrato": {
+        "rate": 5.6,
+        "depth": 0.009,
+        "onset": 0.09
+      },
+      "source": "saw",
+      "pulseWidth": 0.3,
+      "articulation": {
+        "consonant": 1,
+        "attack": 0.006,
+        "release": 0.026
+      },
+      "drive": 2,
+      "gain": 0.45,
+      "reverb": 0,
+      "contours": {
+        "decline": [
+          1,
+          -1.5
+        ],
+        "comma": 1.2,
+        "question": 5,
+        "exclaim": 1.5,
+        "statement": -2.5,
+        "ellipsis": -4.5,
+        "accent": 1.5,
+        "cjkAccent": 1
+      }
+    },
+    "warm": {
+      "register": 57,
+      "tempo": 6,
+      "formantScale": 0.94,
+      "tilt": 0.62,
+      "breath": 0.09,
+      "jitter": 0.12,
+      "vibrato": {
+        "rate": 5,
+        "depth": 0.012,
+        "onset": 0.1
+      },
+      "source": "saw",
+      "pulseWidth": 0.3,
+      "articulation": {
+        "consonant": 0.85,
+        "attack": 0.008,
+        "release": 0.04
+      },
+      "drive": 1.7,
+      "gain": 0.6,
+      "reverb": 0,
+      "contours": {
+        "decline": [
+          0.6,
+          -2.2
+        ],
+        "comma": 0.8,
+        "question": 4,
+        "exclaim": 1,
+        "statement": -3,
+        "ellipsis": -5,
+        "accent": 1.2,
+        "cjkAccent": 0.8
+      }
+    },
+    "robot": {
+      "register": 62,
+      "tempo": 7.6,
+      "formantScale": 1.05,
+      "tilt": 0.22,
+      "breath": 0.01,
+      "jitter": 0,
+      "vibrato": {
+        "rate": 6,
+        "depth": 0,
+        "onset": 1
+      },
+      "source": "pulse",
+      "pulseWidth": 0.22,
+      "articulation": {
+        "consonant": 1.15,
+        "attack": 0.003,
+        "release": 0.02
+      },
+      "drive": 2.6,
+      "gain": 0.42,
+      "reverb": 0,
+      "contours": {
+        "decline": [
+          0.4,
+          -0.6
+        ],
+        "comma": 0.4,
+        "question": 3,
+        "exclaim": 0.8,
+        "statement": -1.2,
+        "ellipsis": -2,
+        "accent": 0.8,
+        "cjkAccent": 0.4
+      }
+    },
+    "squeak": {
+      "register": 84,
+      "tempo": 8.4,
+      "formantScale": 1.32,
+      "tilt": 0.35,
+      "breath": 0.04,
+      "jitter": 0.14,
+      "vibrato": {
+        "rate": 6.4,
+        "depth": 0.012,
+        "onset": 0.06
+      },
+      "source": "saw",
+      "pulseWidth": 0.3,
+      "articulation": {
+        "consonant": 1.1,
+        "attack": 0.005,
+        "release": 0.022
+      },
+      "drive": 1.9,
+      "gain": 0.45,
+      "reverb": 0,
+      "contours": {
+        "decline": [
+          1.2,
+          -1.8
+        ],
+        "comma": 1.5,
+        "question": 6,
+        "exclaim": 2,
+        "statement": -3,
+        "ellipsis": -5,
+        "accent": 1.8,
+        "cjkAccent": 1.3
+      }
+    },
+    "ghost": {
+      "register": 55,
+      "tempo": 5.2,
+      "formantScale": 0.86,
+      "tilt": 0.8,
+      "breath": 0.32,
+      "jitter": 0.5,
+      "vibrato": {
+        "rate": 3.1,
+        "depth": 0.035,
+        "onset": 0.25
+      },
+      "source": "saw",
+      "pulseWidth": 0.3,
+      "articulation": {
+        "consonant": 0.7,
+        "attack": 0.02,
+        "release": 0.12
+      },
+      "drive": 1.4,
+      "gain": 0.55,
+      "reverb": 0.35,
+      "contours": {
+        "decline": [
+          0.8,
+          -2.8
+        ],
+        "comma": 0.6,
+        "question": 2.5,
+        "exclaim": 0.8,
+        "statement": -3.5,
+        "ellipsis": -6,
+        "accent": 1,
+        "cjkAccent": 0.5
+      }
+    },
+    "giant": {
+      "register": 38,
+      "tempo": 4.4,
+      "formantScale": 0.72,
+      "tilt": 0.7,
+      "breath": 0.06,
+      "jitter": 0.05,
+      "vibrato": {
+        "rate": 4.2,
+        "depth": 0.02,
+        "onset": 0.12
+      },
+      "source": "saw",
+      "pulseWidth": 0.3,
+      "articulation": {
+        "consonant": 1.2,
+        "attack": 0.01,
+        "release": 0.05
+      },
+      "drive": 2.4,
+      "gain": 0.62,
+      "reverb": 0.1,
+      "contours": {
+        "decline": [
+          0.5,
+          -2.5
+        ],
+        "comma": 0.7,
+        "question": 3,
+        "exclaim": 1.2,
+        "statement": -3.5,
+        "ellipsis": -5,
+        "accent": 1.4,
+        "cjkAccent": 0.9
+      }
+    },
+    "radio": {
+      "register": 60,
+      "tempo": 7.8,
+      "formantScale": 0.92,
+      "tilt": 0.15,
+      "breath": 0.02,
+      "jitter": 0,
+      "vibrato": {
+        "rate": 0,
+        "depth": 0,
+        "onset": 0
+      },
+      "source": "pulse",
+      "pulseWidth": 0.5,
+      "articulation": {
+        "consonant": 1.3,
+        "attack": 0.002,
+        "release": 0.015
+      },
+      "drive": 6,
+      "gain": 0.35,
+      "reverb": 0.05,
+      "contours": {
+        "decline": [
+          0.3,
+          -0.8
+        ],
+        "comma": 0.3,
+        "question": 2,
+        "exclaim": 0.6,
+        "statement": -1.5,
+        "ellipsis": -2.5,
+        "accent": 0.6,
+        "cjkAccent": 0.3
+      }
+    },
+    "8bit": {
+      "register": 72,
+      "tempo": 9,
+      "formantScale": 1.1,
+      "tilt": 0.08,
+      "breath": 0,
+      "jitter": 0,
+      "vibrato": {
+        "rate": 0,
+        "depth": 0,
+        "onset": 0
+      },
+      "source": "pulse",
+      "pulseWidth": 0.5,
+      "articulation": {
+        "consonant": 1.4,
+        "attack": 0.002,
+        "release": 0.012
+      },
+      "drive": 3,
+      "gain": 0.38,
+      "reverb": 0,
+      "contours": {
+        "decline": [
+          0.2,
+          -0.9
+        ],
+        "comma": 0.5,
+        "question": 3.5,
+        "exclaim": 1,
+        "statement": -1.8,
+        "ellipsis": -3,
+        "accent": 1,
+        "cjkAccent": 0.5
+      }
+    },
+    "cat": {
+      "register": 90,
+      "tempo": 10.5,
+      "formantScale": 1.42,
+      "tilt": 0.3,
+      "breath": 0.06,
+      "jitter": 0.2,
+      "vibrato": {
+        "rate": 7.5,
+        "depth": 0.02,
+        "onset": 0.04
+      },
+      "source": "saw",
+      "pulseWidth": 0.3,
+      "articulation": {
+        "consonant": 1.05,
+        "attack": 0.004,
+        "release": 0.018
+      },
+      "drive": 1.8,
+      "gain": 0.34,
+      "reverb": 0,
+      "contours": {
+        "decline": [
+          1.4,
+          -1.2
+        ],
+        "comma": 1.8,
+        "question": 7,
+        "exclaim": 2.2,
+        "statement": -2.2,
+        "ellipsis": -4,
+        "accent": 2,
+        "cjkAccent": 1.5
+      }
+    },
+    "villain": {
+      "register": 46,
+      "tempo": 5.6,
+      "formantScale": 0.8,
+      "tilt": 0.55,
+      "breath": 0.12,
+      "jitter": 0.18,
+      "vibrato": {
+        "rate": 4,
+        "depth": 0.025,
+        "onset": 0.2
+      },
+      "source": "saw",
+      "pulseWidth": 0.3,
+      "articulation": {
+        "consonant": 1.1,
+        "attack": 0.008,
+        "release": 0.06
+      },
+      "drive": 3.2,
+      "gain": 0.5,
+      "reverb": 0.15,
+      "contours": {
+        "decline": [
+          0.9,
+          -3
+        ],
+        "comma": 1,
+        "question": 4.5,
+        "exclaim": 1.8,
+        "statement": -3.5,
+        "ellipsis": -6,
+        "accent": 1.6,
+        "cjkAccent": 1
+      }
+    }
+  }
+}

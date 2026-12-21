@@ -13,7 +13,10 @@
   "scripts": {
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
-    "check": "npm run check --workspaces --if-present"
+    "check": "npm run check --workspaces --if-present",
+    "openutau:test": "node openutau/beepblips-ou/tools/test.mjs",
+    "openutau:package": "node openutau/beepblips-ou/tools/package.mjs",
+    "openutau:package:host": "node openutau/beepblips-ou/tools/package-host.mjs"
   },
   "license": "MIT"
 }
