@@ -89,7 +89,8 @@ Same shape as `beepblips`, plus `sing`:
 | `particles` | `'auto'` | analyze / speak / sing | `'auto'`: は reads *wa*, へ reads *e* at the end of a word. |
 | `singing` | `false` (`true` inside `sing()`) | speak / sing | Turns off devoicing and long-vowel merging. |
 | `pitchAutomation` | `null` | analyze / speak / sing | `(ctx) => PitchPoint[] \| null`, called once per syllable. A `curve` written in a score item wins over it. |
-| `voice` / `pitch` / `reverb` / `sampleRate` / `seed` / `cues` / `normalize` | as upstream | render / speak / sing | Unchanged from upstream. |
+| `voice` | `'reso'` | render / speak / sing | Preset name or voice object. Try `'natural'` for the opt-in speech-like voice described below. |
+| `pitch` / `reverb` / `sampleRate` / `seed` / `cues` / `normalize` | as upstream | render / speak / sing | Unchanged from upstream. |
 
 ```js
 const plan = analyze('あいうえお', {
@@ -103,6 +104,37 @@ const plan = analyze('あいうえお', {
 The callback receives `{index, text, vowel, kindOf, syllable, terminal, finalSyl}`
 after that syllable's prosody is computed. It must be pure: the engine does not
 cache or reorder calls.
+
+### Natural voice
+
+`voice: 'natural'` (or a custom voice with `model: 'natural'`) is an opt-in
+speech-like synthesis path. The ten classic presets keep the original DSP and
+sound unchanged.
+
+```js
+const out = speak('こんにちは、いい天気ですね。', {voice: 'natural'});
+```
+
+What changes:
+
+- **Glottal pulse source.** A quadratic open/close flow pulse with a spectral
+  tilt near -6 dB/oct, programmable open quotient / speed quotient, and per-cycle
+  jitter and shimmer. The voice fields are `openQuotient`, `speedQuotient`,
+  `cycleJitter` and `shimmer`.
+- **Five-formant vocal tract.** F1–F5 use per-formant bandwidths
+  (`bandwidthScale` scales them all) and parallel resonators, so higher formants
+  stay present instead of collapsing above F2. Custom `vowels` entries may now
+  hold 3 to 5 formant frequencies; old 3-number entries still work.
+- **Consonant detail.** Multi-band fricative noise, shaped bursts and
+  aspiration, voice bars during voiced closures, nasal antiformants, tap/glide
+  transitions, and anticipatory formant coarticulation into the next syllable.
+- **Prosody.** Japanese devoicing, geminates, long vowels, tones and the regular
+  `contours` / `pitchAutomation` options all apply to the natural path too.
+
+`defineVoice(overrides, 'natural')` builds on the preset (omitting the base with
+`model: 'natural'` or `source: 'lf'` also defaults to it); passing an object
+`{model: 'natural'}` or `{source: 'lf'}` to `render` / `speak` selects the
+natural path and fills missing fields from the natural preset.
 
 ## Japanese consonants
 
@@ -320,8 +352,9 @@ before it) go into `plan.warnings` instead.
 - **The browser cache is bounded.** `play()` keeps up to 64 rendered lines per
   `AudioContext` (least-recently-used eviction). A long game will re-render
   lines that fell out of the cache.
-- **Synthesis, not a voice.** The ceiling is "clearly articulated synthetic
-  Japanese", not a human recording.
+- **Synthesis, not a voice.** The default ceiling is "clearly articulated
+  synthetic Japanese"; `voice: 'natural'` raises formant and consonant detail
+  substantially, but it is still formant synthesis, not a human recording.
 
 ## License
 

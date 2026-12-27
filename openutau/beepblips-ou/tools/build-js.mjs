@@ -33,10 +33,18 @@ const bundle = [
 ].join('\n');
 
 const {VOICES} = await import(pathToFileURL(enginePath).href);
+// The C# DSP is a port of the classic engine path; keep opt-in natural-model
+// presets out of the OpenUtau catalog until that path is ported too.
+const classicPresets = Object.fromEntries(
+  Object.entries(VOICES).filter(([, preset]) => preset.model == null || preset.model === 'classic'),
+);
 const voices = JSON.stringify({
   source: 'beepblips-ext VOICES',
-  voices: Object.keys(VOICES).map((name) => ({ name, reverb: Number(VOICES[name].reverb) > 0 })),
-  presets: VOICES,
+  voices: Object.keys(classicPresets).map((name) => ({
+    name,
+    reverb: Number(classicPresets[name].reverb) > 0,
+  })),
+  presets: classicPresets,
 }, null, 2) + '\n';
 
 if (check) {

@@ -179,7 +179,10 @@ function createBeepBlipsOuApi(engine) {
   const analyze = engine.analyze;
   const render = engine.render;
   const VOICES = engine.VOICES;
-  const voiceNames = Object.keys(VOICES);
+  // OpenUtau's C# DSP mirrors the classic engine path; natural-model presets
+  // are exposed by beepblips-ext directly but not listed in this catalog yet.
+  const voiceNames = Object.keys(VOICES)
+    .filter((name) => VOICES[name].model == null || VOICES[name].model === 'classic');
   const PROTOCOL = 1;
   const SAMPLE_RATE = 44100;
 

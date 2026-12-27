@@ -61,7 +61,17 @@ export interface Articulation {
   release: number;
 }
 
+export type VoiceModel = 'classic' | 'natural';
+export type VoiceSource = 'saw' | 'pulse' | 'lf';
+/** 3 个共振峰（兼容旧声线）或 5 个共振峰（natural 声线）。 */
+export type Formants =
+  | [number, number, number]
+  | [number, number, number, number]
+  | [number, number, number, number, number];
+
 export interface Voice {
+  /** 'natural' 启用声门脉冲源与五共振峰并联声道；缺省走 classic 路径。 */
+  model?: VoiceModel;
   register: number;
   tempo: number;
   formantScale: number;
@@ -69,14 +79,25 @@ export interface Voice {
   breath: number;
   jitter: number;
   vibrato: Vibrato;
-  source: 'saw' | 'pulse';
+  source: VoiceSource;
   pulseWidth: number;
   articulation: Articulation;
   drive: number;
   gain: number;
   reverb: number;
   contours: Contours;
-  vowels?: Record<string, [number, number, number]>;
+  /** natural 声线的开商（0.2..0.95）。 */
+  openQuotient?: number;
+  /** natural 声线的速度商（1..6）。 */
+  speedQuotient?: number;
+  /** 逐周期频率抖动比例（0..0.2）。 */
+  cycleJitter?: number;
+  /** 逐周期幅度抖动比例（0..0.5）。 */
+  shimmer?: number;
+  /** 共振峰带宽缩放（0.5..2）。 */
+  bandwidthScale?: number;
+  /** 至多 5 个共振峰频率（Hz）；旧的 3 元组仍然有效。 */
+  vowels?: Record<string, Formants>;
 }
 
 export type VoiceOverrides =
@@ -85,7 +106,7 @@ export type VoiceOverrides =
     vibrato?: Partial<Vibrato>;
     articulation?: Partial<Articulation>;
     contours?: Partial<Contours>;
-    vowels?: Record<string, [number, number, number]>;
+    vowels?: Record<string, Formants>;
   };
 
 /** 音节内逐时刻音高：progress ∈ [0, 1]，semitones 是相对 register 的半音。 */

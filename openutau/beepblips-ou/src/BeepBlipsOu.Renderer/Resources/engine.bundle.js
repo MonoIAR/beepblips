@@ -27,6 +27,10 @@ const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (x) => {
+  const t = clamp(x, 0, 1);
+  return t * t * (3 - 2 * t);
+};
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 
 /** 计划格式的版本号；手写的 plan 必须带同样的 version（render 也读 v1）。 */
@@ -134,6 +138,33 @@ const VOICES = {
     gain: 0.45,
     reverb: 0,
     contours: {...DEFAULT_CONTOURS},
+  },
+  // 自然说话的共振峰声线：声门脉冲源 + 五共振峰并联 + 扩展辅音噪声模型。
+  // 旧声线继续走 classic 路径；这个预设显式标注 model:'natural'。
+  natural: {
+    model: 'natural',
+    register: 57,
+    tempo: 7,
+    formantScale: 1,
+    tilt: 0.32,
+    breath: 0.07,
+    jitter: 0.06,
+    vibrato: {rate: 4.6, depth: 0.002, onset: 0.18},
+    source: 'lf',
+    pulseWidth: 0.3,
+    articulation: {consonant: 1, attack: 0.009, release: 0.045},
+    drive: 1.25,
+    gain: 0.8,
+    reverb: 0,
+    contours: {
+      decline: [0.8, -2.2], comma: 0.9, question: 4.2, exclaim: 1.1,
+      statement: -2.2, ellipsis: -3.8, accent: 1.4, cjkAccent: 0.9,
+    },
+    openQuotient: 0.62,
+    speedQuotient: 2.4,
+    cycleJitter: 0.007,
+    shimmer: 0.03,
+    bandwidthScale: 1,
   },
   // 低沉、温和，句尾容易往下落
   warm: {
@@ -343,7 +374,23 @@ function validateVoice(v, label = 'voice') {
   need('drive', 0.1, 10);
   need('gain', 0.01, 4);
   need('pulseWidth', 0.05, 0.95);
-  if (v.source !== 'saw' && v.source !== 'pulse') throw error('BEEP_VOICE', `${label}.source must be 'saw' or 'pulse'`);
+  if (v.source !== 'saw' && v.source !== 'pulse' && v.source !== 'lf') {
+    throw error('BEEP_VOICE', `${label}.source must be 'saw', 'pulse' or 'lf'`);
+  }
+  if (v.model != null && v.model !== 'classic' && v.model !== 'natural') {
+    throw error('BEEP_VOICE', `${label}.model must be 'classic' or 'natural'`);
+  }
+  for (const [key, lo, hi] of [
+    ['openQuotient', 0.2, 0.95],
+    ['speedQuotient', 1, 6],
+    ['cycleJitter', 0, 0.2],
+    ['shimmer', 0, 0.5],
+    ['bandwidthScale', 0.5, 2],
+  ]) {
+    if (v[key] != null && (!isNum(v[key]) || v[key] < lo || v[key] > hi)) {
+      throw error('BEEP_VOICE', `${label}.${key} must be a number between ${lo} and ${hi} (got ${String(v[key])})`);
+    }
+  }
   for (const k of ['rate', 'depth', 'onset']) {
     if (!isNum(v.vibrato?.[k]) || v.vibrato[k] < 0) throw error('BEEP_VOICE', `${label}.vibrato.${k} must be a non-negative number`);
   }
@@ -358,9 +405,13 @@ function validateVoice(v, label = 'voice') {
       throw error('BEEP_VOICE', `${label}.vowels must map vowel names to formant arrays`);
     }
     for (const [name, formants] of Object.entries(v.vowels)) {
-      if (!Array.isArray(formants) || formants.length !== 3
-        || ![0, 1, 2].every((i) => isNum(formants[i]) && formants[i] > 0)) {
-        throw error('BEEP_VOICE', `${label}.vowels.${name} must be three finite positive numbers (Hz)`);
+      if (!Array.isArray(formants) || formants.length < 3 || formants.length > 5) {
+        throw error('BEEP_VOICE', `${label}.vowels.${name} must be three to five finite positive numbers (Hz)`);
+      }
+      for (let i = 0; i < formants.length; i += 1) {
+        if (!isNum(formants[i]) || formants[i] <= 0) {
+          throw error('BEEP_VOICE', `${label}.vowels.${name} must be three to five finite positive numbers (Hz)`);
+        }
       }
     }
   }
@@ -372,9 +423,11 @@ function validateVoice(v, label = 'voice') {
  * @param {object} overrides 覆盖项，例如 {register: 60, vibrato: {depth: 0.02}}
  * @param {string|object} [base] 基础声线名或对象，默认 'reso'
  */
-function defineVoice(overrides, base = 'reso') {
-  const seed = typeof base === 'string' ? VOICES[base] : base;
-  if (!seed) throw error('BEEP_VOICE', `Unknown voice "${base}". Available: ${VOICE_KEYS.join(', ')}`);
+function defineVoice(overrides, base) {
+  const natural = overrides?.model === 'natural' || overrides?.source === 'lf';
+  const baseName = base ?? (natural ? 'natural' : 'reso');
+  const seed = typeof baseName === 'string' ? VOICES[baseName] : baseName;
+  if (!seed) throw error('BEEP_VOICE', `Unknown voice "${baseName}". Available: ${VOICE_KEYS.join(', ')}`);
   const voice = deepMerge(seed, overrides ?? {});
   return validateVoice(voice);
 }
@@ -387,7 +440,10 @@ function resolveVoice(voice) {
     if (!v) throw error('BEEP_VOICE', `Unknown voice "${voice}". Available: ${VOICE_KEYS.join(', ')}`);
     return v;
   }
-  if (typeof voice === 'object') return validateVoice(deepMerge(VOICES.reso, voice));
+  if (typeof voice === 'object') {
+    const natural = voice.model === 'natural' || voice.source === 'lf';
+    return validateVoice(deepMerge(natural ? VOICES.natural : VOICES.reso, voice));
+  }
   throw error('BEEP_VOICE', 'voice must be a preset name, a voice object, or omitted');
 }
 
@@ -1022,37 +1078,95 @@ function looksLikePinyin(src) {
 // 新增一个辅音只改这张表，不改 DSP。
 
 const CONSONANTS = Object.freeze({
-  p: {type: 'stop', place: 'labial', voiced: false, closure: 0.010, burst: 900, aspiration: 0.020, locus: [800, 2100]},
-  b: {type: 'stop', place: 'labial', voiced: true, closure: 0.008, burst: 700, aspiration: 0.005, locus: [750, 2000]},
-  t: {type: 'stop', place: 'alveolar', voiced: false, closure: 0.010, burst: 3500, aspiration: 0.020, locus: [1800, 2600]},
-  d: {type: 'stop', place: 'alveolar', voiced: true, closure: 0.008, burst: 3000, aspiration: 0.005, locus: [1700, 2500]},
-  k: {type: 'stop', place: 'velar', voiced: false, closure: 0.014, burst: 2200, aspiration: 0.025, locus: [2000, 2300]},
-  g: {type: 'stop', place: 'velar', voiced: true, closure: 0.010, burst: 2000, aspiration: 0.005, locus: [1900, 2200]},
-  m: {type: 'nasal', place: 'labial', voiced: true, locus: [900, 1200]},
-  n: {type: 'nasal', place: 'alveolar', voiced: true, locus: [1600, 2400]},
-  'ɲ': {type: 'nasal', place: 'palatal', voiced: true, locus: [2200, 2800]},
-  'ŋ': {type: 'nasal', place: 'velar', voiced: true, locus: [2000, 2300]},
-  s: {type: 'fric', place: 'alveolar', voiced: false, noise: 6000, q: 2.8, locus: [1700, 2600]},
-  z: {type: 'affricate', place: 'alveolar', voiced: true, closure: 0.008, burst: 4200, noise: 5600, q: 2.6, locus: [1700, 2600]},
-  'ɕ': {type: 'fric', place: 'alveolo-palatal', voiced: false, noise: 4200, q: 2.2, locus: [2200, 3000]},
-  'ʑ': {type: 'affricate', place: 'alveolo-palatal', voiced: true, closure: 0.007, burst: 3800, noise: 4400, q: 2.2, locus: [2200, 3000]},
-  ts: {type: 'affricate', place: 'alveolar', voiced: false, closure: 0.010, burst: 4800, noise: 6200, q: 2.8, locus: [1750, 2650]},
-  dz: {type: 'affricate', place: 'alveolar', voiced: true, closure: 0.008, burst: 4200, noise: 5600, q: 2.6, locus: [1750, 2650]},
-  'tɕ': {type: 'affricate', place: 'alveolo-palatal', voiced: false, closure: 0.009, burst: 4000, noise: 4600, q: 2.2, locus: [2200, 3000]},
-  'dʑ': {type: 'affricate', place: 'alveolo-palatal', voiced: true, closure: 0.007, burst: 3800, noise: 4400, q: 2.2, locus: [2200, 3000]},
-  'ɸ': {type: 'fric', place: 'labial', voiced: false, noise: 1800, q: 1.8, locus: [1000, 2100]},
-  h: {type: 'fric', place: 'glottal', voiced: false, noise: 1400, q: 1.2, locus: [1400, 2300]},
-  'ç': {type: 'fric', place: 'palatal', voiced: false, noise: 3000, q: 1.8, locus: [2100, 2900]},
-  v: {type: 'fric', place: 'labial', voiced: true, noise: 1500, q: 1.2, locus: [900, 2000]},
-  'ɾ': {type: 'tap', place: 'alveolar', voiced: true, closure: 0.020, burst: 1200, locus: [1500, 2400]},
-  j: {type: 'glide', place: 'palatal', voiced: true, locus: [2200, 3000]},
-  w: {type: 'glide', place: 'labial', voiced: true, locus: [800, 1900]},
+  p: {type: 'stop', place: 'labial', voiced: false, closure: 0.010, burst: 900, aspiration: 0.020, locus: [800, 2100], burstDur: 0.008, burstQ: 2.2},
+  b: {type: 'stop', place: 'labial', voiced: true, closure: 0.008, burst: 700, aspiration: 0.005, locus: [750, 2000], burstDur: 0.007, burstQ: 2.2, voiceBar: 0.045},
+  t: {type: 'stop', place: 'alveolar', voiced: false, closure: 0.010, burst: 3500, aspiration: 0.020, locus: [1800, 2600], burstDur: 0.008, burstQ: 3.0},
+  d: {type: 'stop', place: 'alveolar', voiced: true, closure: 0.008, burst: 3000, aspiration: 0.005, locus: [1700, 2500], burstDur: 0.007, burstQ: 3.0, voiceBar: 0.045},
+  k: {type: 'stop', place: 'velar', voiced: false, closure: 0.014, burst: 2200, aspiration: 0.025, locus: [2000, 2300], burstDur: 0.011, burstQ: 2.5},
+  g: {type: 'stop', place: 'velar', voiced: true, closure: 0.010, burst: 2000, aspiration: 0.005, locus: [1900, 2200], burstDur: 0.009, burstQ: 2.5, voiceBar: 0.04},
+  m: {type: 'nasal', place: 'labial', voiced: true, locus: [900, 1200], zero: 1000},
+  n: {type: 'nasal', place: 'alveolar', voiced: true, locus: [1600, 2400], zero: 1700},
+  'ɲ': {type: 'nasal', place: 'palatal', voiced: true, locus: [2200, 2800], zero: 2500},
+  'ŋ': {type: 'nasal', place: 'velar', voiced: true, locus: [2000, 2300], zero: 2100},
+  s: {
+    type: 'fric', place: 'alveolar', voiced: false, noise: 6000, q: 2.8, locus: [1700, 2600],
+    bands: [[4800, 4, 0.45], [6500, 5, 0.9], [8200, 5, 0.35]],
+  },
+  z: {
+    type: 'affricate', place: 'alveolar', voiced: true, closure: 0.008, burst: 4200, noise: 5600, q: 2.6,
+    locus: [1700, 2600], bands: [[4200, 4, 0.35], [5600, 5, 0.6]], voicedFric: 0.35,
+  },
+  'ɕ': {
+    type: 'fric', place: 'alveolo-palatal', voiced: false, noise: 4200, q: 2.2, locus: [2200, 3000],
+    bands: [[3000, 3.5, 0.55], [4200, 4.5, 0.95], [5600, 4, 0.25]],
+  },
+  'ʑ': {
+    type: 'affricate', place: 'alveolo-palatal', voiced: true, closure: 0.007, burst: 3800, noise: 4400, q: 2.2,
+    locus: [2200, 3000], bands: [[3000, 3.5, 0.45], [4300, 4.5, 0.75]], voicedFric: 0.35,
+  },
+  ts: {
+    type: 'affricate', place: 'alveolar', voiced: false, closure: 0.010, burst: 4800, noise: 6200, q: 2.8,
+    locus: [1750, 2650], bands: [[4500, 4, 0.45], [6200, 5, 0.9], [7800, 5, 0.3]],
+  },
+  dz: {
+    type: 'affricate', place: 'alveolar', voiced: true, closure: 0.008, burst: 4200, noise: 5600, q: 2.6,
+    locus: [1750, 2650], bands: [[4200, 4, 0.35], [5600, 5, 0.6]], voicedFric: 0.35,
+  },
+  'tɕ': {
+    type: 'affricate', place: 'alveolo-palatal', voiced: false, closure: 0.009, burst: 4000, noise: 4600, q: 2.2,
+    locus: [2200, 3000], bands: [[2800, 3.5, 0.5], [4000, 4.5, 0.9], [5200, 4, 0.25]],
+  },
+  'dʑ': {
+    type: 'affricate', place: 'alveolo-palatal', voiced: true, closure: 0.007, burst: 3800, noise: 4400, q: 2.2,
+    locus: [2200, 3000], bands: [[3000, 3.5, 0.45], [4300, 4.5, 0.75]], voicedFric: 0.35,
+  },
+  'ɸ': {
+    type: 'fric', place: 'labial', voiced: false, noise: 1800, q: 1.8, locus: [1000, 2100],
+    aspiration: 0.55, bands: [[1100, 1.5, 0.18], [2400, 2, 0.16]],
+  },
+  h: {
+    type: 'fric', place: 'glottal', voiced: false, noise: 1400, q: 1.2, locus: [1400, 2300],
+    aspiration: 0.6, bands: [[900, 1.2, 0.12], [1600, 1.5, 0.1]],
+  },
+  'ç': {
+    type: 'fric', place: 'palatal', voiced: false, noise: 3000, q: 1.8, locus: [2100, 2900],
+    aspiration: 0.5, bands: [[2700, 2.4, 0.35], [3800, 2.8, 0.25]],
+  },
+  v: {
+    type: 'fric', place: 'labial', voiced: true, noise: 1500, q: 1.2, locus: [900, 2000],
+    voiceBar: 0.02, voicedFric: 0.45, bands: [[1200, 1.5, 0.3], [2200, 1.8, 0.18]],
+  },
+  'ɾ': {
+    type: 'tap', place: 'alveolar', voiced: true, closure: 0.020, burst: 1200, locus: [1500, 2400],
+    burstDur: 0.006, burstQ: 2.2, voiceBar: 0.025,
+  },
+  j: {type: 'glide', place: 'palatal', voiced: true, locus: [2200, 3000], glideF: [280, 2300, 3000]},
+  w: {type: 'glide', place: 'labial', voiced: true, locus: [800, 1900], glideF: [300, 760, 2050]},
 });
 
 // ɴ 是 ん 的同化变体，不占辅音清单的一席；它只需要鼻音共振峰。
 const CONSONANT_ALIASES = Object.freeze({
-  'ɴ': {type: 'nasal', place: null, voiced: true, locus: [800, 1100]},
+  'ɴ': {type: 'nasal', place: null, voiced: true, locus: [800, 1100], zero: 1200},
 });
+
+// 自然声线的五共振峰元音表（Hz）与带宽表（Hz）。数值按成年女性声道标定，
+// 由 voice.formantScale 缩放到其他声道长度；voice.vowels 的三到五元组覆盖前几个共振峰。
+const NATURAL_VOWELS = Object.freeze({
+  a: {f: [850, 1220, 2810, 3800, 4950], b: [90, 100, 140, 180, 220]},
+  i: {f: [320, 2400, 3100, 3900, 5000], b: [70, 100, 150, 200, 250]},
+  u: {f: [360, 1350, 2550, 3700, 4900], b: [80, 110, 150, 190, 230]},
+  e: {f: [550, 1950, 2750, 3800, 4950], b: [80, 100, 140, 180, 220]},
+  o: {f: [500, 900, 2600, 3700, 4900], b: [80, 100, 140, 180, 220]},
+  y: {f: [320, 2050, 2700, 3800, 4950], b: [70, 100, 145, 180, 220]},
+  'ə': {f: [520, 1450, 2650, 3700, 4900], b: [90, 110, 150, 190, 230]},
+  'æ': {f: [760, 1750, 2750, 3800, 4950], b: [90, 110, 145, 185, 225]},
+  'ɛ': {f: [620, 1950, 2750, 3800, 4950], b: [85, 105, 145, 185, 225]},
+  apical: {f: [450, 1400, 2800, 3800, 4900], b: [85, 105, 150, 185, 225]},
+});
+
+// 五个并联共振峰的相对幅度（归一化到各自带宽后的峰值增益）。
+// F1 定元音主体，F2/F3 定辨识，F4/F5 提供自然人声的空气感与明亮度。
+const NATURAL_FORMANT_GAINS = Object.freeze([1, 0.65, 0.4, 0.25, 0.15]);
 
 /** 鼻音的部位 → 共振峰目标（F1/F2/F3）；ɴ 用 m 的 locus 再降 100 Hz。 */
 const NASAL_TARGETS = Object.freeze({
@@ -1108,6 +1222,7 @@ function buildOnset(key, palatalized = false) {
   }
   if (d.locus) onset.locus = [d.locus[0] + (palatalized ? 300 : 0), d.locus[1] + (palatalized ? 200 : 0)];
   if (d.type === 'nasal') onset.nasal = NASAL_TARGETS[key] ?? NASAL_TARGETS.n;
+  onset.symbol = key;
   return onset;
 }
 
@@ -2690,6 +2805,436 @@ function lastPitchOf(events, index) {
   return null;
 }
 
+// —— 自然声线（model: 'natural' / source: 'lf'）的声学工具 ——
+// 与 classic 路径隔离：只在自然路径启用，旧声线保持逐采样兼容。
+
+function naturalForm(vowel, voice, out) {
+  const table = NATURAL_VOWELS[vowel] ?? NATURAL_VOWELS.a;
+  const over = voice.vowels?.[vowel];
+  for (let k = 0; k < 5; k += 1) {
+    out.f[k] = Array.isArray(over) && k < over.length ? over[k] : table.f[k];
+    out.b[k] = table.b[k];
+  }
+  return out;
+}
+
+function copyNaturalForm(dst, src) {
+  for (let k = 0; k < 5; k += 1) {
+    dst.f[k] = src.f[k];
+    dst.b[k] = src.b[k];
+  }
+}
+
+function blendNaturalForm(dst, a, b, w) {
+  for (let k = 0; k < 5; k += 1) {
+    dst.f[k] = lerp(a.f[k], b.f[k], w);
+    dst.b[k] = lerp(a.b[k], b.b[k], w);
+  }
+}
+
+/** ev.vowels 可能有多于一个元音（拼音/滑音），按进度在共振峰目标间插值。 */
+function naturalVowelAt(forms, p, out) {
+  if (forms.length === 1) return copyNaturalForm(out, forms[0]);
+  const reach = forms.length >= 3 ? 0.85 : 0.6;
+  const q = clamp(p / reach, 0, 1) * (forms.length - 1);
+  const i0 = Math.min(forms.length - 2, Math.floor(q));
+  const w = q - i0;
+  const a = forms[i0];
+  const b = forms[i0 + 1];
+  for (let k = 0; k < 5; k += 1) {
+    out.f[k] = lerp(a.f[k], b.f[k], w);
+    out.b[k] = lerp(a.b[k], b.b[k], w);
+  }
+  return out;
+}
+
+/** 辅音起始的共振峰目标（locus / 鼻音 / 半元音）；返回类别或 null。 */
+function naturalConsonantTarget(onset, vowelForm, out) {
+  const vf = vowelForm.f;
+  const vb = vowelForm.b;
+  if (onset.type === 'nasal') {
+    const n = Array.isArray(onset.nasal) ? onset.nasal : [280, 1200, 2400];
+    out.f[0] = n[0];
+    out.f[1] = n[1];
+    out.f[2] = n[2];
+    out.f[3] = vf[3];
+    out.f[4] = vf[4];
+    out.b[0] = vb[0] * 1.45;
+    out.b[1] = vb[1] * 1.45;
+    out.b[2] = vb[2] * 1.4;
+    out.b[3] = vb[3];
+    out.b[4] = vb[4];
+    return 'nasal';
+  }
+  const cd = onset.symbol ? (CONSONANTS[onset.symbol] ?? CONSONANT_ALIASES[onset.symbol]) : null;
+  if (Array.isArray(cd?.glideF)) {
+    out.f[0] = cd.glideF[0];
+    out.f[1] = cd.glideF[1];
+    out.f[2] = cd.glideF[2];
+    out.f[3] = vf[3];
+    out.f[4] = vf[4];
+    for (let k = 0; k < 5; k += 1) out.b[k] = vb[k];
+    return 'glide';
+  }
+  if (Array.isArray(onset.locus)) {
+    out.f[0] = Math.min(vf[0], 420);
+    out.f[1] = onset.locus[0];
+    out.f[2] = onset.locus[1];
+    out.f[3] = vf[3];
+    out.f[4] = vf[4];
+    for (let k = 0; k < 5; k += 1) out.b[k] = vb[k];
+    out.b[0] = vb[0] * 1.15;
+    return 'locus';
+  }
+  copyNaturalForm(out, vowelForm);
+  return null;
+}
+
+/**
+ * 声门脉冲源：开相上升 / 闭相下降的二次流量脉冲，返回其对相位的导数。
+ * 与平滑的 Rosenberg 导数不同，开相起点和声门闭合点保留导数跳变，
+ * 频谱约以 -6 dB/oct 衰减，能有效激励 F3–F5；开商 / 速度商控制时长与
+ * 闭相陡度，逐周期 jitter / shimmer 取同一确定性随机流。
+ */
+function makeGlottalSource(sr, voice, rnd) {
+  const oq = clamp(voice.openQuotient ?? 0.62, 0.2, 0.95);
+  const sq = clamp(voice.speedQuotient ?? 2.4, 1, 6);
+  const a = sq / (sq + 1);
+  const invA = 1 / a;
+  const invB = 1 / (1 - a);
+  const scale = (oq * sq) / (2 * (sq + 1));
+  const jitter = clamp(voice.cycleJitter ?? 0, 0, 0.2);
+  const shimmer = clamp(voice.shimmer ?? 0, 0, 0.5);
+  let ph = 0;
+  let jit = 1;
+  let shim = 1;
+  return (f) => {
+    const dt = f / sr;
+    ph += dt * jit;
+    if (ph >= 1) {
+      ph -= Math.floor(ph);
+      if (jitter > 0) jit = 1 + jitter * (rnd() * 2 - 1);
+      if (shimmer > 0) shim = 1 + shimmer * (rnd() * 2 - 1);
+    }
+    if (ph >= oq) return 0;
+    const x = ph / oq;
+    let d;
+    if (x < a) d = (2 * (1 - x * invA) * invA) / oq;
+    else d = (-2 * (x - a) * invB * invB) / oq;
+    return d * scale * shim;
+  };
+}
+
+/** 自然声线主渲染循环：写入 samples，返回时保留统一的后处理（drive/reverb/normalize）。 */
+function renderNaturalEvents(events, samples, sr, voice, seed, transpose, register, text) {
+  const length = samples.length;
+  const release = Math.max(0.005, voice.articulation.release);
+  const attack = Math.max(0.002, voice.articulation.attack);
+  const rnd = mulberry32((hash(text ?? '') ^ seed) >>> 0);
+  const glotRnd = mulberry32((hash(text ?? '') ^ seed ^ 0x9e3779b9) >>> 0);
+  const glot = makeGlottalSource(sr, voice, glotRnd);
+  const tiltAmt = clamp(voice.tilt ?? 0.3, 0, 1);
+  const glotTilt = makeOnePole(sr, 3200 - 1600 * tiltAmt);
+  const formants = [makeSvf(sr), makeSvf(sr), makeSvf(sr), makeSvf(sr), makeSvf(sr)];
+  const noiseBands = [makeSvf(sr), makeSvf(sr), makeSvf(sr)];
+  const notch = makeSvf(sr);
+  noiseBands[0].set(3000, 2);
+  const formantScale = voice.formantScale;
+  const bandwidthScale = voice.bandwidthScale ?? 1;
+  const ctrl = 8;
+  const glideCoef = 1 - Math.exp(-ctrl / (0.006 * sr));
+  const fcState = [500, 1200, 2500, 3500, 4500];
+  const bwState = [90, 100, 140, 180, 220];
+  const fgState = [0, 0, 0, 0, 0];
+  let formantInit = false;
+  const vibratoRate = voice.vibrato.rate;
+  const vibratoDepth = voice.vibrato.depth;
+  const hasVibrato = vibratoRate > 0 && vibratoDepth > 0;
+  const absorbedBefore = events.map((ev, i) => {
+    if (i === 0 || ev.kind !== 'syl') return 0;
+    const prev = events[i - 1];
+    return prev.kind === 'pause' && prev.absorbed === true ? prev.t1 - prev.t0 : 0;
+  });
+  const phraseStart = new Map();
+  for (const ev of events) {
+    if (ev.kind === 'syl' && !phraseStart.has(ev.phraseId ?? 0)) phraseStart.set(ev.phraseId ?? 0, ev.t0);
+  }
+  const vowelTmp = {f: [0, 0, 0, 0, 0], b: [0, 0, 0, 0, 0]};
+  const consTmp = {f: [0, 0, 0, 0, 0], b: [0, 0, 0, 0, 0]};
+  const targetTmp = {f: [0, 0, 0, 0, 0], b: [0, 0, 0, 0, 0]};
+  const nextVowelTmp = {f: [0, 0, 0, 0, 0], b: [0, 0, 0, 0, 0]};
+  const nextConsTmp = {f: [0, 0, 0, 0, 0], b: [0, 0, 0, 0, 0]};
+  const fricG = [0, 0, 0];
+  let barPhase = 0;
+  const barPhaseInc = (f) => f / sr;
+
+  for (let index = 0; index < events.length; index += 1) {
+    const ev = events[index];
+    if (ev.kind !== 'syl') continue;
+    const dur = ev.t1 - ev.t0;
+    if (!(dur > 0)) continue;
+    const absorbed = absorbedBefore[index];
+    const start = Math.round((ev.t0 - absorbed) * sr);
+    const prevEvent = events[index - 1];
+    const nextEvent = events[index + 1];
+    const tieOut = nextEvent?.kind === 'syl' && nextEvent.tie === true && Math.abs(nextEvent.t0 - ev.t1) < 1e-9;
+    const tieIn = ev.tie === true && prevEvent !== undefined
+      && prevEvent.kind === 'syl' && Math.abs(prevEvent.t1 - ev.t0) < 1e-9;
+    const releaseSpan = tieOut ? 0 : release;
+    const count = Math.ceil((dur + absorbed + releaseSpan) * sr);
+    const jitter = (ev.jitter ?? 0) * voice.jitter;
+    const pStart = phraseStart.get(ev.phraseId ?? 0) ?? ev.t0;
+    const onset = ev.onset ?? {type: 'none'};
+    const glideSec = isNum(ev.glide) ? ev.glide : 0;
+    const prevPitch = glideSec > 0 ? lastPitchOf(events, index) : null;
+    const baseLead = ev.nasalOnly ? 0 : Math.min(onsetLead(onset), dur * 0.45);
+    const lead = baseLead + absorbed;
+    const amp = (ev.amp ?? 1) * voice.gain;
+    const devoiced = ev.phonemes?.devoiced === true;
+    const vibratoScale = devoiced ? 0 : 1;
+    const consType = ev.nasalOnly ? 'nasal' : (onset.type ?? 'none');
+    const cd = onset.symbol ? (CONSONANTS[onset.symbol] ?? CONSONANT_ALIASES[onset.symbol]) : null;
+    const voicedCons = !!onset.voiced;
+    const closureBase = Math.max(0.003, onset.closure ?? (consType === 'tap' ? 0.02 : 0.01));
+    const burstDur = Math.max(0.004, cd?.burstDur ?? 0.008);
+    const burstQ = cd?.burstQ ?? 2.4;
+    const burstFreq = clamp((onset.burstFreq ?? onset.freq ?? 2500), 80, sr * 0.45);
+    const fricBands = cd?.bands ?? [[onset.freq ?? 3200, onset.q ?? 2, 0.9]];
+    const nasalZero = cd?.zero ?? 1500;
+    // 以下 onset 时长都按 x（从渲染起点算，含被吸收的促音拍）计时。
+    // 促音只延长闭口/摩擦段，元音仍在 x = lead（即 t0 + baseLead）起音。
+    let closure = Math.min(closureBase, Math.max(0.002, lead * 0.75));
+    if ((consType === 'stop' || consType === 'affricate') && absorbed > 0) {
+      closure = clamp(absorbed + closureBase, closureBase, lead * 0.9);
+    }
+
+    const vowelNames = Array.isArray(ev.vowels) && ev.vowels.length ? ev.vowels : ['a'];
+    const forms = vowelNames.map((v) => naturalForm(v, voice, {f: [0, 0, 0, 0, 0], b: [0, 0, 0, 0, 0]}));
+    const nextSyl = nextEvent && nextEvent.kind === 'syl' ? nextEvent : null;
+    const gapToNext = nextSyl ? nextSyl.t0 - ev.t1 : Infinity;
+    const canCoart = !!nextSyl && gapToNext >= -1e-6 && gapToNext <= 0.12;
+    if (canCoart) {
+      naturalForm(nextSyl.vowels?.[0] ?? 'a', voice, nextVowelTmp);
+      if (!naturalConsonantTarget(nextSyl.onset ?? {type: 'none'}, nextVowelTmp, nextConsTmp)) {
+        copyNaturalForm(nextConsTmp, nextVowelTmp);
+      }
+    }
+
+    let noiseMode = 0;
+    let nasalNotchMix = 0;
+    for (let i = 0; i < count; i += 1) {
+      const idx = start + i;
+      if (idx >= length) break;
+      if (idx < 0) continue;
+      const x = i / sr;
+      const tx = x - absorbed;
+      const p = clamp(tx / dur, 0, 1);
+      let rel = pitchAt(ev, p);
+      if (prevPitch !== null && tx < glideSec) {
+        rel = lerp(prevPitch, rel, clamp(Math.max(0, tx) / glideSec, 0, 1));
+      }
+      let vib = 0;
+      if (hasVibrato) {
+        const at = ev.t0 + Math.max(0, tx);
+        const ramp = clamp((at - pStart - voice.vibrato.onset) / 0.15, 0, 1);
+        vib = Math.sin(TAU * vibratoRate * at) * vibratoDepth * ramp * vibratoScale;
+      }
+      const f = clamp(mtof(register + transpose + rel + jitter) * (1 + vib), 20, sr * 0.45);
+      barPhase += barPhaseInc(f);
+      if (barPhase >= 1) barPhase -= Math.floor(barPhase);
+
+      // —— onset 状态机（自然声线）：嗓音杠 / 爆破 / 摩擦 / 送气 / 鼻音 ——
+      let gate = 1;
+      let asp = 0;
+      let fricAmp = 0;
+      let burstAmp = 0;
+      let barAmp = 0;
+      let activeNoise = 0;
+      if (ev.nasalOnly) {
+        const w = smooth((p - 0.72) / 0.28);
+        gate = lerp(0.3, 1, w);
+      } else if (lead > 0 && x < lead) {
+        const u = clamp(x / lead, 0, 1);
+        if (consType === 'stop') {
+          const db = x - closure;
+          if (db < 0) {
+            gate = 0;
+            if (voicedCons && cd?.voiceBar) {
+              const barDur = Math.min(cd.voiceBar, closure);
+              barAmp = 0.1 * smooth((x - closure + barDur) / 0.004) * smooth((closure - x) / 0.004);
+            }
+          } else {
+            const span = Math.max(1e-4, lead - closure - burstDur);
+            if (db < burstDur) {
+              gate = 0;
+              burstAmp = (1 - Math.exp(-db / 0.0012)) * Math.exp(-db / (burstDur * 0.5)) * (voicedCons ? 0.5 : 0.95);
+              activeNoise = 1;
+            } else {
+              const da = db - burstDur;
+              const spanA = Math.max(1e-4, span);
+              asp = (voicedCons ? 0.12 : 0.62) * (1 - smooth(da / spanA)) * (1 - smooth(da / spanA));
+              activeNoise = 0;
+              gate = smooth(da / spanA);
+            }
+          }
+        } else if (consType === 'affricate') {
+          const db = x - closure;
+          if (db < 0) {
+            gate = 0;
+            if (voicedCons && cd?.voiceBar) {
+              const barDur = Math.min(cd.voiceBar, closure);
+              barAmp = 0.1 * smooth((x - closure + barDur) / 0.004) * smooth((closure - x) / 0.004);
+            }
+          } else if (db < burstDur) {
+            gate = 0;
+            burstAmp = (1 - Math.exp(-db / 0.0012)) * Math.exp(-db / (burstDur * 0.5)) * (voicedCons ? 0.45 : 0.9);
+            activeNoise = 1;
+          } else {
+            const df = db - burstDur;
+            const fSpan = Math.max(1e-4, lead - closure - burstDur);
+            const rise = smooth(df / Math.min(0.012, Math.max(0.004, fSpan * 0.35)));
+            const fall = 1 - 0.85 * smooth((df - (fSpan - Math.min(0.012, fSpan * 0.3))) / Math.min(0.012, fSpan * 0.3));
+            fricAmp = rise * fall * (voicedCons ? 0.62 : 1);
+            activeNoise = 2;
+            const wv = smooth((x - (closure + burstDur + fSpan * 0.55)) / Math.max(1e-4, fSpan * 0.45));
+            gate = voicedCons ? lerp(0.28, 1, wv) : wv * wv;
+          }
+        } else if (consType === 'fric') {
+          const riseSpan = Math.min(0.015, Math.max(0.006, lead * 0.25));
+          const rise = smooth(x / riseSpan);
+          const fallSpan = Math.min(0.018, Math.max(0.007, lead * 0.28));
+          const fall = 1 - 0.9 * smooth((x - (lead - fallSpan)) / fallSpan);
+          const env = rise * fall;
+          fricAmp = env * (voicedCons ? 0.5 : 1);
+          asp = (cd?.aspiration ?? 0) * env;
+          activeNoise = 2;
+          if (voicedCons) {
+            const wv = smooth((x - lead * 0.5) / Math.max(1e-4, lead * 0.5));
+            gate = lerp(cd?.voicedFric ?? 0.4, 1, wv);
+          } else {
+            gate = smooth((x - lead * 0.72) / Math.max(1e-4, lead * 0.28));
+          }
+        } else if (consType === 'nasal') {
+          const w = smooth((x - lead * 0.45) / Math.max(1e-4, lead * 0.55));
+          gate = lerp(0.3, 1, w);
+        } else if (consType === 'tap') {
+          const db = x - closure;
+          if (db < 0) {
+            gate = 0;
+            if (voicedCons) barAmp = 0.08 * smooth((x + 0.004) / 0.004) * smooth((closure - x) / 0.004);
+          } else {
+            const rem = Math.max(1e-4, lead - closure);
+            if (db < burstDur) {
+              burstAmp = (1 - Math.exp(-db / 0.0012)) * Math.exp(-db / (burstDur * 0.5));
+              activeNoise = 1;
+            }
+            gate = smooth(db / rem);
+            asp = 0.07 * (1 - smooth(db / rem));
+          }
+        } else if (consType === 'glide') {
+          gate = lerp(0.3, 1, smooth(u));
+        }
+      }
+
+      if (i % ctrl === 0) {
+        // 1) 元音目标 + 辅音过渡 + 向后一个音节的协同发音
+        naturalVowelAt(forms, p, vowelTmp);
+        if (ev.nasalOnly) {
+          naturalConsonantTarget(onset, vowelTmp, consTmp);
+          const w = smooth((p - 0.72) / 0.28);
+          blendNaturalForm(targetTmp, consTmp, vowelTmp, w);
+          nasalNotchMix = 1 - w;
+        } else if (lead > 0 && x < lead && naturalConsonantTarget(onset, vowelTmp, consTmp)) {
+          const startT = (consType === 'stop' || consType === 'affricate' || consType === 'tap')
+            ? closure
+            : Math.max(0, lead - baseLead);
+          const tu = smooth((x - startT) / Math.max(1e-4, lead - startT));
+          blendNaturalForm(targetTmp, consTmp, vowelTmp, tu);
+          nasalNotchMix = consType === 'nasal' ? 1 - tu : 0;
+        } else {
+          copyNaturalForm(targetTmp, vowelTmp);
+          nasalNotchMix = 0;
+        }
+        if (canCoart) {
+          const anti = Math.max(0.018, Math.min(0.045, dur * 0.22));
+          const txa = clamp(tx, 0, dur);
+          const w = 0.34 * smooth((txa - (dur - anti)) / anti);
+          if (w > 0) {
+            blendNaturalForm(targetTmp, targetTmp, nextConsTmp, w);
+            nasalNotchMix *= 1 - w;
+          }
+        }
+        // 2) 平滑更新五个共振峰（频率 + 带宽）
+        for (let k = 0; k < 5; k += 1) {
+          const wantF = clamp(targetTmp.f[k] * formantScale, 40, sr * 0.45);
+          const wantB = Math.max(20, targetTmp.b[k] * bandwidthScale);
+          if (!formantInit) {
+            fcState[k] = wantF;
+            bwState[k] = wantB;
+          } else {
+            fcState[k] += (wantF - fcState[k]) * glideCoef;
+            bwState[k] += (wantB - bwState[k]) * glideCoef;
+          }
+          const fq = Math.max(0.6, fcState[k] / Math.max(20, bwState[k]));
+          fgState[k] = NATURAL_FORMANT_GAINS[k] / fq;
+          formants[k].set(clamp(fcState[k], 40, sr * 0.45), fq);
+        }
+        if (!formantInit) formantInit = true;
+        // 3) 鼻音零点与噪声支路
+        if (nasalNotchMix > 0.01) {
+          notch.set(clamp(nasalZero * formantScale, 100, sr * 0.45), 2.4);
+        }
+        if (activeNoise === 1) {
+          noiseBands[0].set(burstFreq, burstQ);
+          noiseMode = 1;
+        } else if (activeNoise === 2) {
+          for (let k = 0; k < 3; k += 1) {
+            const band = fricBands[k];
+            if (band) {
+              noiseBands[k].set(clamp(band[0], 80, sr * 0.45), band[1]);
+              fricG[k] = band[2];
+            } else {
+              noiseBands[k].set(1000, 1);
+              fricG[k] = 0;
+            }
+          }
+          noiseMode = 2;
+        } else {
+          noiseMode = 0;
+        }
+      }
+
+      // —— 声门源 + 气声 + 五共振峰并联声道 ——
+      const noiseSamp = rnd() * 2 - 1;
+      const gl = glot(f);
+      const glT = glotTilt(gl);
+      const voiced = lerp(gl, glT, tiltAmt) * gate;
+      const noiseExc = noiseSamp * (voice.breath * gate + asp + (devoiced ? 0.9 : 0));
+      const exc = devoiced ? noiseExc + voiced * 0.08 : voiced + noiseExc;
+      let v = 0;
+      for (let k = 0; k < 5; k += 1) v += formants[k].bp(exc) * fgState[k];
+      if (nasalNotchMix > 0.01) v -= nasalNotchMix * 0.72 * notch.bp(v);
+      let fricOut = 0;
+      if (noiseMode === 1) {
+        fricOut = noiseBands[0].bp(noiseSamp) * burstAmp;
+      } else if (noiseMode === 2) {
+        let sum = 0;
+        for (let k = 0; k < 3; k += 1) {
+          if (fricG[k] > 0) sum += noiseBands[k].bp(noiseSamp) * fricG[k];
+        }
+        fricOut = sum * fricAmp;
+      }
+      const head = tieIn ? 1 : clamp(x / attack, 0, 1);
+      const tailEnv = releaseSpan > 0 ? clamp((dur + release - tx) / release, 0, 1) : 1;
+      const env = Math.min(head, tailEnv);
+      let sig = v * 1.0 * env * amp;
+      if (fricOut !== 0) sig += fricOut * 0.17 * env * amp;
+      if (barAmp > 0) sig += Math.sin(TAU * barPhase) * barAmp * env * amp * 1.4;
+      samples[idx] += sig;
+    }
+  }
+}
+
 /**
  * 把 Plan 渲染成采样。
  * @param {object} plan analyze() / sing() 的返回值（v1 与 v2 都接受）
@@ -2735,6 +3280,9 @@ function render(plan, opts = {}) {
   const length = Math.max(1, Math.ceil((source.duration + tail) * sr));
   const samples = new Float32Array(length);
 
+  if (voice.model === 'natural' || voice.source === 'lf') {
+    renderNaturalEvents(events, samples, sr, voice, seed, transpose, register, source.text);
+  } else {
   const vowels = voice.vowels ? {...VOWELS, ...voice.vowels} : VOWELS;
   const osc = makeSource(voice.source, sr, voice.pulseWidth);
   const tiltA = makeOnePole(sr, 3200 - 1600 * voice.tilt);
@@ -2900,6 +3448,7 @@ function render(plan, opts = {}) {
       }
       samples[idx] += sig;
     }
+  }
   }
 
   for (let i = 0; i < length; i += 1) samples[i] = Math.tanh(samples[i] * voice.drive);
@@ -3159,7 +3708,10 @@ function createBeepBlipsOuApi(engine) {
   const analyze = engine.analyze;
   const render = engine.render;
   const VOICES = engine.VOICES;
-  const voiceNames = Object.keys(VOICES);
+  // OpenUtau's C# DSP mirrors the classic engine path; natural-model presets
+  // are exposed by beepblips-ext directly but not listed in this catalog yet.
+  const voiceNames = Object.keys(VOICES)
+    .filter((name) => VOICES[name].model == null || VOICES[name].model === 'classic');
   const PROTOCOL = 1;
   const SAMPLE_RATE = 44100;
 
