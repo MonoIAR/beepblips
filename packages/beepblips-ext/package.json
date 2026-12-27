@@ -1,6 +1,6 @@
 {
   "name": "beepblips-ext",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Bleep synthesizer in one file, with Japanese phoneme-level consonants and singable pitch.",
   "author": "MIAR STAFF",
   "homepage": "https://monoiar.github.io/beepblips/",

@@ -5,7 +5,18 @@ published as `@monoiar/beepblips-ext`. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-27
+
+### Added
+
+- **Natural voice.** `voice: 'natural'` (or a custom voice with
+  `model: 'natural'`, including `defineVoice(overrides, 'natural')`) is an
+  opt-in speech-like synthesis path: glottal pulse source with per-cycle
+  jitter/shimmer, five-formant parallel vocal tract with per-formant bandwidths
+  (3-, 4- or 5-formant vowels), multi-band fricative noise, shaped bursts and
+  aspiration, voice bars, nasal antiformants, tap/glide transitions and
+  anticipatory coarticulation. The classic presets keep the original DSP and
+  sound unchanged.
 
 ### Changed
 

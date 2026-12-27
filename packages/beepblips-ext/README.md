@@ -16,8 +16,8 @@ What the fork adds:
 - **Singable pitch.** Bracket notation gains rests, glide-in and ties; `sing()`
   takes a structured score; every event can carry a per-instant pitch curve.
 
-> **Status:** `0.1.0`, the first public release. The engine and the plan format
-> may still change before `1.0.0`; everything below describes `0.1.0`.
+> **Status:** `0.2.0`. The engine and the plan format may still change before
+> `1.0.0`; everything below describes `0.2.0`.
 
 ## Install
 

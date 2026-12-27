@@ -23,7 +23,11 @@ const pathOf = (relative) => fileURLToPath(new URL(String(relative).replace(/^\.
 
 test('AC-1 / FR-1：package.json 的发布元数据', () => {
   assert.equal(pkg.name, 'beepblips-ext', 'name 应该是 beepblips-ext');
-  assert.equal(pkg.version, '0.1.0', 'version 应该是 0.1.0');
+  assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/,
+    'version 应该是合法的 semver');
+  const lock = JSON.parse(readFileSync(new URL('../../package-lock.json', root), 'utf8'));
+  assert.equal(lock.packages['packages/beepblips-ext']?.version, pkg.version,
+    'package-lock.json 里 packages/beepblips-ext 的 version 应该和 package.json 同步');
   assert.notEqual(pkg.private, true,
     'private 不能是 true：npm publish 会打印 "Skipping workspace … marked as private" 并以 0 退出');
   assert.ok(!pkg.name.startsWith('@'), '包名不带 scope');
